@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>IRONHOLLOW — WebXR Horror</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <style>
+    :root{font-family:system-ui,Arial,sans-serif;color:#eee}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080909}
+    #hud{position:fixed;z-index:5;left:14px;top:12px;max-width:min(390px,calc(100vw - 28px));padding:12px 14px;background:#080b0bd9;border:1px solid #59605c;border-radius:9px;box-shadow:0 8px 30px #0009}
+    #hud h1{font-size:17px;letter-spacing:3px;margin:0 0 5px;color:#d7d8d2}
+    #status{font-size:12px;color:#aeb5ae;margin-bottom:9px}
+    button{border:1px solid #858d83;background:#252b28;color:#f4f4ed;padding:9px 13px;border-radius:5px;font-weight:700;letter-spacing:.5px;margin:3px;cursor:pointer}
+    button.primary{background:#9b3c2e;border-color:#d26b53}
+    #hint{font-size:11px;color:#aeb5ae;margin-top:7px;line-height:1.35}
+    #crosshair{position:fixed;z-index:4;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#ddd;opacity:.55;pointer-events:none}
+    #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:8;transition:opacity .8s}
+    @media(max-width:600px){#hud{font-size:12px}button{padding:8px}}
+  
+    /* IRONHOLLOW cinematic startup screen */
+    #intro-screen{
+      position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+      overflow:hidden; background:#020303; color:#e7e8e5; opacity:1;
+      transition:opacity 1.15s ease; isolation:isolate;
+      font-family:ui-monospace,Consolas,"Courier New",monospace; image-rendering:pixelated;
+    }
+    #intro-screen::before{
+      content:""; position:absolute; inset:-30%; z-index:-2; opacity:.22;
+      background:
+        radial-gradient(ellipse at 50% 48%,#202323 0%,#090b0b 34%,#020303 68%),
+        repeating-linear-gradient(0deg,transparent 0 3px,#ffffff08 4px);
+      animation:intro-drift 8s linear infinite;
+    }
+    #intro-screen::after{
+      content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+      background:radial-gradient(ellipse at center,transparent 20%,#000 92%);
+    }
+    #intro-title{
+      position:relative; text-align:center; line-height:.82; font-weight:950;
+      letter-spacing:.22em; transform:translateY(16px) scale(.88); opacity:0;
+      font-family:ui-monospace,Consolas,"Courier New",monospace;
+      text-shadow:3px 0 #63251d,-3px 0 #63251d,0 0 18px #b44a35aa;
+      animation:title-arrive 1.45s cubic-bezier(.16,.8,.2,1) .35s forwards;
+      user-select:none;
+    }
+    #intro-title .iron,#intro-title .hollow{display:block}
+#intro-title .iron{font-size:clamp(38px,8vw,78px);color:#e2e4df}
+#intro-title .hollow{font-size:clamp(32px,7vw,68px);color:#a84b37}
+#intro-caption{font-family:ui-monospace,Consolas,"Courier New",monospace}
+#intro-progress{height:5px;image-rendering:pixelated}
+.intro-speck{width:4px;height:4px;box-shadow:none}
+    #intro-title .iron{font-size:clamp(48px,12vw,104px); color:#d9dcda}
+    #intro-title .hollow{font-size:clamp(38px,9.4vw,82px); color:#a9adaa; margin-top:13px; letter-spacing:.22em}
+    #intro-title .hollow::first-letter{color:#a94b38}
+    #intro-rule{
+      height:2px; width:0; margin:26px auto 15px; background:linear-gradient(90deg,transparent,#a84b36,#c7c5ba,transparent);
+      box-shadow:0 0 14px #a94b3877; animation:rule-grow 1s ease 1.25s forwards;
+    }
+    #intro-caption{
+      opacity:0; font-size:10px; letter-spacing:.48em; color:#a5aaa5;
+      animation:caption-in .8s ease 1.8s forwards;
+    }
+    #intro-progress{position:absolute; left:50%; bottom:15%; transform:translateX(-50%); width:min(230px,55vw); height:2px; background:#242827; overflow:hidden}
+    #intro-progress::after{content:"";display:block;width:40%;height:100%;background:#a64b36;box-shadow:0 0 10px #d15a3d;animation:progress-run 3.6s ease-in-out infinite}
+    .intro-speck{position:absolute;width:3px;height:3px;background:#e5e8e6;opacity:0;box-shadow:0 0 7px #fff;animation:speck-drift linear infinite}
+    #intro-screen.dismissed{opacity:0;pointer-events:none}
+    @keyframes title-arrive{0%{opacity:0;transform:translateY(16px) scale(.88);filter:blur(8px)}70%{opacity:1;filter:blur(0)}100%{opacity:1;transform:translateY(0) scale(1)}}
+    @keyframes rule-grow{to{width:72%}}
+    @keyframes caption-in{to{opacity:.8}}
+    @keyframes progress-run{0%{transform:translateX(-120%)}100%{transform:translateX(350%)}}
+    @keyframes intro-drift{to{transform:translate3d(2%,1%,0) rotate(2deg)}}
+    @keyframes speck-drift{0%{opacity:0;transform:translate3d(0,18px,0)}15%{opacity:.85}85%{opacity:.65}100%{opacity:0;transform:translate3d(20px,-110px,0)}}
+    @media(prefers-reduced-motion:reduce){#intro-title,#intro-rule,#intro-caption,.intro-speck{animation:none!important;opacity:1}#intro-rule{width:72%}}
+
+  </style>
+</head>
+<body>
+
+  <div id="intro-screen" aria-label="IRONHOLLOW loading screen">
+    <div id="intro-title">
+      <span class="iron">IRON</span>
+      <span class="hollow">HOLLOW</span>
+      <div id="intro-rule"></div>
+      <div id="intro-caption">INITIALIZING FACILITY</div>
+    </div>
+    <div id="intro-progress"></div>
+  </div>
+
+  <div id="fade"></div>
+
+  <a-scene
+    renderer="colorManagement:true; physicallyCorrectLights:true; exposure:1.0; toneMapping:ACESFilmic"
+    background="color:#080909"
+    fog="type:exponential; color:#101313; density:0.035"
+    shadow="type:pcfsoft"
+    vr-mode-ui="enabled:true"
+    device-orientation-permission-ui="enabled:true">
+
+    <a-assets>
+      <a-mixin id="rust" material="color:#59483b; roughness:0.94; metalness:0.45"></a-mixin>
+      <a-mixin id="concrete" material="color:#555653; roughness:1"></a-mixin>
+      <a-mixin id="darkmetal" material="color:#202624; roughness:0.7; metalness:0.8"></a-mixin>
+    </a-assets>
+
+    <a-entity id="world">
+      <!-- Lobby: compact, protected, industrial control room -->
+      <a-entity id="lobbyWorld" visible="true" scale="0.72 1 0.72">
+        <a-plane rotation="-90 0 0" width="32" height="28" position="0 0 0" material="color:#343a37;roughness:1"></a-plane>
+        <a-box position="0 2 -14" width="32" height="4" depth=".35" mixin="concrete"></a-box>
+        <a-box position="-16 2 0" width=".35" height="4" depth="28" mixin="concrete"></a-box>
+        <a-box position="16 2 0" width=".35" height="4" depth="28" mixin="concrete"></a-box>
+        <a-box position="0 2 14" width="32" height="4" depth=".35" mixin="concrete"></a-box>
+        <a-box position="0 4.1 0" width="32" height=".3" depth="28" mixin="darkmetal"></a-box>
+        <a-box position="0 3.82 -13.7" width="30" height=".08" depth=".08" material="color:#a24b31;emissive:#6b1f12;emissiveIntensity:.7"></a-box>
+        <!-- ceiling beams -->
+        <a-box position="0 3.7 -5" width="32" height=".22" depth=".25" mixin="darkmetal"></a-box>
+        <a-box position="0 3.7 5" width="32" height=".22" depth=".25" mixin="darkmetal"></a-box>
+        <a-box position="-8 3.7 0" width=".22" height=".22" depth="28" mixin="darkmetal"></a-box>
+        <a-box position="8 3.7 0" width=".22" height=".22" depth="28" mixin="darkmetal"></a-box>
+        <!-- lockers / crates / desk -->
+        <a-box position="-6 1.1 -6.8" width="2.2" height="2.2" depth=".7" mixin="darkmetal"></a-box>
+        <a-box position="-6 2.25 -6.8" width="2.25" height=".08" depth=".74" material="color:#81452f"></a-box>
+        <a-box position="6.3 .65 -6.6" width="2.1" height="1.3" depth="1.2" mixin="rust"></a-box>
+        <a-box position="6.3 1.35 -6.6" width="2.2" height=".12" depth="1.3" mixin="darkmetal"></a-box>
+        <a-box position="-7 .45 4" width="1.4" height=".9" depth="1.2" mixin="rust"></a-box>
+        <a-box position="-5.8 .35 4.2" width="1" height=".7" depth=".9" mixin="rust"></a-box>
+        <!-- sealed portal -->
+        <a-box position="0 1.75 -7.65" width="3.2" height="3.1" depth=".18" material="color:#151a18;metalness:.8;roughness:.4"></a-box>
+        <a-box id="factoryPortalDoor" class="clickable" position="0 1.75 -7.52" width="2.65" height="2.65" depth=".06" material="color:#401d18;emissive:#6e2015;emissiveIntensity:.45"></a-box>
+        <a-text value="FACTORY ACCESS" align="center" position="0 3.35 -7.35" width="5" color="#e0c7b7"></a-text>
+        <a-text value="AUTHORIZED CREW ONLY" align="center" position="0 1.7 -7.42" width="3.2" color="#ffb09a"></a-text>
+        <a-text value="SAFE ZONE" align="center" position="0 2.8 5.8" width="4" color="#d9e1d9"></a-text>
+        <a-entity light="type:ambient;intensity:.55;color:#c5d0c9"></a-entity>
+        <a-entity light="type:point;intensity:1.4;distance:16;color:#e4d8c7" position="0 3.4 0"></a-entity>
+        <a-entity light="type:point;intensity:.7;distance:9;color:#c14c32" position="0 2.8 -6.8"></a-entity>
+        <!-- safe boundary rails -->
+        <a-box position="-15.3 .6 0" width=".1" height="1.2" depth="27" material="color:#a34a32;metalness:.5"></a-box>
+        <a-box position="15.3 .6 0" width=".1" height="1.2" depth="27" material="color:#a34a32;metalness:.5"></a-box>
+
+        <!-- Expanded industrial lobby dressing -->
+        <!-- Wall-mounted control desk and screens -->
+        <a-box position="-2.8 1.05 -7.25" width="5.2" height=".18" depth=".75" material="color:#252b29;metalness:.7;roughness:.55"></a-box>
+        <a-box position="-5.15 .55 -7.05" width=".16" height="1.1" depth=".5" mixin="darkmetal"></a-box>
+        <a-box position="-0.45 .55 -7.05" width=".16" height="1.1" depth=".5" mixin="darkmetal"></a-box>
+        <a-box position="-3.9 1.8 -7.18" width="1.45" height=".9" depth=".12" material="color:#111918;metalness:.6"></a-box>
+        <a-box position="-3.9 1.8 -7.095" width="1.29" height=".72" material="color:#263b3a;emissive:#142b2a;emissiveIntensity:.55"></a-box>
+        <a-box position="-1.85 1.8 -7.18" width="1.45" height=".9" depth=".12" material="color:#111918;metalness:.6"></a-box>
+        <a-box position="-1.85 1.8 -7.095" width="1.29" height=".72" material="color:#392b22;emissive:#542516;emissiveIntensity:.5"></a-box>
+        <a-text value="FACILITY CONTROL  //  OFFLINE" position="-5.6 2.55 -7.2" width="5.8" color="#d3c7b5"></a-text>
+        <a-box position="-2.8 1.17 -6.82" width="4.5" height=".035" depth=".04" material="color:#a34b32;emissive:#6e2418;emissiveIntensity:.5"></a-box>
+        <!-- switches and indicator lamps -->
+        <a-box position="-5.1 1.18 -6.8" width=".24" height=".12" depth=".12" material="color:#8b8b7b;metalness:.7"></a-box>
+        <a-sphere position="-4.7 1.22 -6.78" radius=".075" material="color:#a83d2b;emissive:#8b2419;emissiveIntensity:1"></a-sphere>
+        <a-sphere position="-4.35 1.22 -6.78" radius=".075" material="color:#b4a15b;emissive:#77612a;emissiveIntensity:.7"></a-sphere>
+        <a-sphere position="-4.0 1.22 -6.78" radius=".075" material="color:#597c69;emissive:#345f4a;emissiveIntensity:.7"></a-sphere>
+        <!-- benches -->
+        <a-box position="4.8 .75 2.5" width="3.2" height=".18" depth=".65" material="color:#343a37;metalness:.65"></a-box>
+        <a-box position="3.5 .36 2.5" width=".12" height=".75" depth=".5" mixin="rust"></a-box>
+        <a-box position="6.1 .36 2.5" width=".12" height=".75" depth=".5" mixin="rust"></a-box>
+        <a-box position="4.8 .86 2.5" width="3.25" height=".08" depth=".7" mixin="rust"></a-box>
+        <!-- lockers and numbered doors -->
+        <a-box position="-7.8 1.45 -2.8" width=".8" height="2.9" depth="1.4" mixin="darkmetal"></a-box>
+        <a-box position="-7.78 1.45 -2.05" width=".04" height="2.65" depth=".04" material="color:#a45a3b"></a-box>
+        <a-box position="-7.2 1.45 -2.8" width=".8" height="2.9" depth="1.4" mixin="darkmetal"></a-box>
+        <a-box position="-7.18 1.45 -2.05" width=".04" height="2.65" depth=".04" material="color:#a45a3b"></a-box>
+        <a-text value="04" position="-8.05 2.35 -1.99" rotation="0 0 0" width="1.2" color="#c8c8b8"></a-text>
+        <a-text value="05" position="-7.45 2.35 -1.99" width="1.2" color="#c8c8b8"></a-text>
+        <!-- wall ventilation grille -->
+        <a-box position="7.95 2.7 -3.2" width=".12" height="1.25" depth="2.1" mixin="darkmetal"></a-box>
+        <a-box position="7.87 2.7 -3.2" width=".04" height="1.05" depth="1.85" material="color:#111716"></a-box>
+        <a-box position="7.82 2.7 -3.85" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <a-box position="7.82 2.7 -3.6" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <a-box position="7.82 2.7 -3.35" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <a-box position="7.82 2.7 -3.1" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <a-box position="7.82 2.7 -2.85" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <a-box position="7.82 2.7 -2.6" width=".08" height=".045" depth=".08" material="color:#8c9189"></a-box>
+        <!-- exposed pipes along walls and ceiling -->
+        <a-cylinder position="-8.35 3.15 -1" radius=".11" height="13" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-cylinder position="-8.15 3.45 -1" radius=".07" height="13" rotation="90 0 0" mixin="darkmetal"></a-cylinder>
+        <a-cylinder position="8.25 3.2 1" radius=".13" height="12" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-cylinder position="0 3.48 -1" radius=".09" height="15" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-cylinder position="2 3.48 -1" radius=".055" height="15" rotation="90 0 0" mixin="darkmetal"></a-cylinder>
+        <a-cylinder position="-5 3.48 -1" radius=".065" height="15" rotation="90 0 0" mixin="darkmetal"></a-cylinder>
+        <!-- pipe elbows / brackets -->
+        <a-cylinder position="-8.15 3.15 -7.1" radius=".16" height=".5" rotation="0 0 90" mixin="rust"></a-cylinder>
+        <a-cylinder position="8.1 3.2 -7.1" radius=".16" height=".5" rotation="0 0 90" mixin="rust"></a-cylinder>
+        <a-box position="-8.1 2.7 0" width=".18" height=".14" depth="1.2" mixin="darkmetal"></a-box>
+        <a-box position="8.1 2.7 0" width=".18" height=".14" depth="1.2" mixin="darkmetal"></a-box>
+        <!-- hanging industrial lights -->
+        <a-cylinder position="-4 3.35 0" radius=".035" height=".55" mixin="darkmetal"></a-cylinder>
+        <a-box position="-4 3.05 0" width="2.2" height=".16" depth=".55" material="color:#424944;metalness:.6"></a-box>
+        <a-box position="-4 2.94 0" width="1.85" height=".045" depth=".35" material="color:#c2c3aa;emissive:#a7ad8e;emissiveIntensity:1.1"></a-box>
+        <a-entity light="type:point;color:#d8dfc9;intensity:.8;distance:8" position="-4 2.8 0"></a-entity>
+        <a-cylinder position="4 3.35 -1" radius=".035" height=".55" mixin="darkmetal"></a-cylinder>
+        <a-box position="4 3.05 -1" width="2.2" height=".16" depth=".55" material="color:#424944;metalness:.6"></a-box>
+        <a-box position="4 2.94 -1" width="1.85" height=".045" depth=".35" material="color:#b5b69f;emissive:#8d987d;emissiveIntensity:.8"></a-box>
+        <a-entity light="type:point;color:#d2d9c3;intensity:.65;distance:8" position="4 2.8 -1"></a-entity>
+        <!-- wall warning placards -->
+        <a-box position="8.78 2.2 5.4" width=".06" height="1.05" depth="1.6" material="color:#262b28;metalness:.55"></a-box>
+        <a-text value="DANGER\nHIGH VOLTAGE" position="8.72 2.45 4.85" rotation="0 -90 0" width="2.3" color="#e0b45e" align="center"></a-text>
+        <a-box position="-8.78 2.1 -5.1" width=".06" height=".9" depth="1.45" material="color:#343a35"></a-box>
+        <a-text value="STAFF\nONLY" position="-8.72 2.25 -5.55" rotation="0 90 0" width="2.2" color="#c9c9bb" align="center"></a-text>
+        <!-- floor cable trays and loose cable runs -->
+        <a-box position="2.7 .08 -3.2" width=".16" height=".12" depth="7.5" material="color:#171b1a;metalness:.5"></a-box>
+        <a-cylinder position="2.4 .11 -3.1" radius=".035" height="7.2" rotation="90 0 0" material="color:#171817"></a-cylinder>
+        <a-cylinder position="2.65 .12 -3.1" radius=".035" height="7.2" rotation="90 0 0" material="color:#5a3328"></a-cylinder>
+        <a-cylinder position="2.9 .11 -3.1" radius=".035" height="7.2" rotation="90 0 0" material="color:#202a2a"></a-cylinder>
+        <!-- stacked shipping crates, tool cases and scattered clutter -->
+        <a-box position="6.9 .55 5.3" width="1.2" height="1.1" depth="1.1" mixin="rust"></a-box>
+        <a-box position="6.9 1.65 5.3" width="1.05" height="1.05" depth="1.05" material="color:#41463e;roughness:1"></a-box>
+        <a-box position="5.8 .35 5.7" width=".85" height=".7" depth=".8" mixin="darkmetal"></a-box>
+        <a-box position="-6 .3 6.2" width="1.1" height=".6" depth=".8" material="color:#4c5048;roughness:1"></a-box>
+        <a-box position="-6 1.0 6.2" width=".9" height=".8" depth=".7" mixin="rust"></a-box>
+        <a-box position="-4.9 .25 6.5" width=".6" height=".5" depth=".5" material="color:#292f2c"></a-box>
+        <a-cylinder position="5.4 .42 -5.3" radius=".32" height=".85" material="color:#343a36;metalness:.55"></a-cylinder>
+        <a-cylinder position="5.4 .87 -5.3" radius=".34" height=".08" mixin="rust"></a-cylinder>
+        <!-- floor grates -->
+        <a-box position="0 .035 5.8" width="3.8" height=".06" depth="1.4" material="color:#151a18;metalness:.8"></a-box>
+        <a-box position="0 .075 5.15" width="3.7" height=".035" depth=".045" material="color:#74796f"></a-box>
+        <a-box position="0 .075 5.45" width="3.7" height=".035" depth=".045" material="color:#74796f"></a-box>
+        <a-box position="0 .075 5.75" width="3.7" height=".035" depth=".045" material="color:#74796f"></a-box>
+        <a-box position="0 .075 6.05" width="3.7" height=".035" depth=".045" material="color:#74796f"></a-box>
+        <a-box position="0 .075 6.35" width="3.7" height=".035" depth=".045" material="color:#74796f"></a-box>
+        <!-- wall-mounted utility box and conduit -->
+        <a-box position="8.72 1.45 1.2" width=".28" height="1.35" depth="1.1" material="color:#39423d;metalness:.65"></a-box>
+        <a-box position="8.55 1.48 1.2" width=".06" height="1.05" depth=".82" material="color:#171d1a"></a-box>
+        <a-sphere position="8.49 1.75 1.0" radius=".07" material="color:#bd4a31;emissive:#8d251a;emissiveIntensity:1"></a-sphere>
+        <a-sphere position="8.49 1.75 1.25" radius=".07" material="color:#8b9b79;emissive:#405a37;emissiveIntensity:.8"></a-sphere>
+        <a-cylinder position="8.45 2.5 1.2" radius=".045" height="1.2" mixin="rust"></a-cylinder>
+        <!-- small railings around a maintenance step -->
+        <a-box position="2.4 .55 6.9" width="3.4" height=".08" depth=".08" mixin="rust"></a-box>
+        <a-box position=".75 .3 6.9" width=".08" height=".6" depth=".08" mixin="darkmetal"></a-box>
+        <a-box position="4.05 .3 6.9" width=".08" height=".6" depth=".08" mixin="darkmetal"></a-box>
+        <!-- subtle grime / stain patches -->
+        <a-circle position="-5 .012 -1.5" rotation="-90 0 0" radius="1.1" material="color:#242825;transparent:true;opacity:.55;roughness:1"></a-circle>
+        <a-circle position="6 .014 -1.2" rotation="-90 0 0" radius=".8" material="color:#1a211f;transparent:true;opacity:.6;roughness:1"></a-circle>
+        <a-circle position="1 .014 2.4" rotation="-90 0 0" radius=".55" material="color:#49372b;transparent:true;opacity:.4;roughness:1"></a-circle>
+
+
+        <!-- Furniture finish pass: reinforced edges, wear, hardware and small animated details -->
+        <!-- Bench seat slats, supports, fasteners and worn front edge -->
+        <a-box position="4.8 .91 2.28" width="3.0" height=".045" depth=".08" material="color:#8a5138;roughness:.96"></a-box>
+        <a-box position="4.8 .91 2.72" width="3.0" height=".045" depth=".08" material="color:#75452f;roughness:.96"></a-box>
+        <a-box position="4.8 .42 2.5" width="2.65" height=".09" depth=".12" mixin="darkmetal"></a-box>
+        <a-box position="4.8 .98 2.13" width="3.12" height=".035" depth=".035" material="color:#a45b3d;roughness:1"></a-box>
+        <a-cylinder position="3.42 .86 2.12" radius=".035" height=".035" rotation="90 0 0" material="color:#b5aa91;metalness:.85"></a-cylinder>
+        <a-cylinder position="6.18 .86 2.12" radius=".035" height=".035" rotation="90 0 0" material="color:#b5aa91;metalness:.85"></a-cylinder>
+        <!-- Locker vents, handles, hinges and chipped paint panels -->
+        <a-box position="-7.8 2.25 -2.02" width=".46" height=".035" depth=".035" material="color:#101514;metalness:.55"></a-box>
+        <a-box position="-7.2 2.25 -2.02" width=".46" height=".035" depth=".035" material="color:#101514;metalness:.55"></a-box>
+        <a-box position="-7.8 1.92 -2.01" width=".045" height=".22" depth=".055" material="color:#a9a18e;metalness:.8"></a-box>
+        <a-box position="-7.2 1.92 -2.01" width=".045" height=".22" depth=".055" material="color:#a9a18e;metalness:.8"></a-box>
+        <a-box position="-7.8 .55 -2.01" width=".06" height=".2" depth=".06" material="color:#7c8178;metalness:.7"></a-box>
+        <a-box position="-7.2 .55 -2.01" width=".06" height=".2" depth=".06" material="color:#7c8178;metalness:.7"></a-box>
+        <a-box position="-7.8 2.68 -2.015" width=".42" height=".12" depth=".025" material="color:#42443c;roughness:1"></a-box>
+        <a-box position="-7.2 2.68 -2.015" width=".42" height=".12" depth=".025" material="color:#42443c;roughness:1"></a-box>
+        <!-- Control desk: keyboard, switches, paper and edge trim -->
+        <a-box position="-2.8 1.17 -6.48" width="1.15" height=".045" depth=".34" rotation="-8 0 0" material="color:#171c1b;metalness:.45"></a-box>
+        <a-box position="-2.8 1.205 -6.48" width="1.08" height=".018" depth=".28" rotation="-8 0 0" material="color:#59615b;roughness:.85"></a-box>
+        <a-box position="-1.05 1.17 -6.55" width=".62" height=".025" depth=".42" rotation="0 0 -4" material="color:#b9b39e;roughness:1"></a-box>
+        <a-text value="SHIFT LOG  /  03:17" position="-1.31 1.19 -6.55" rotation="-8 0 0" width="1.1" color="#383b35"></a-text>
+        <a-box position="-5.25 1.12 -6.73" width=".12" height=".035" depth=".08" material="color:#b8b5a4;metalness:.65"></a-box>
+        <a-box position="-5.0 1.12 -6.73" width=".12" height=".035" depth=".08" material="color:#b8b5a4;metalness:.65"></a-box>
+        <!-- Crate reinforcement straps and corner plates -->
+        <a-box position="6.3 .65 -5.99" width=".09" height="1.3" depth=".035" material="color:#242a27;metalness:.8"></a-box>
+        <a-box position="6.3 .65 -7.21" width=".09" height="1.3" depth=".035" material="color:#242a27;metalness:.8"></a-box>
+        <a-box position="6.3 1.22 -6.6" width="2.1" height=".08" depth=".035" material="color:#242a27;metalness:.8"></a-box>
+        <a-box position="-7 .45 4.61" width="1.4" height=".08" depth=".045" material="color:#242a27;metalness:.8"></a-box>
+        <a-box position="-7 .45 3.39" width="1.4" height=".08" depth=".045" material="color:#242a27;metalness:.8"></a-box>
+        <a-text value="FRAGILE  /  07" position="5.45 1.0 -5.98" rotation="0 0 0" width="1.35" color="#d0b17b"></a-text>
+        <!-- Tiny pulsing status lamps on the furniture/control station -->
+        <a-sphere position="-4.7 1.22 -6.78" radius=".105" material="color:#a83d2b;emissive:#8b2419;emissiveIntensity:1.2"
+          animation="property:material.emissiveIntensity;from:.35;to:1.5;dir:alternate;dur:1150;loop:true;easing:easeInOutSine"></a-sphere>
+        <a-sphere position="-4.0 1.22 -6.78" radius=".105" material="color:#597c69;emissive:#345f4a;emissiveIntensity:.8"
+          animation="property:material.emissiveIntensity;from:.25;to:1.1;dir:alternate;dur:1800;loop:true;easing:easeInOutSine"></a-sphere>
+        <!-- Scuffed floor contact shadows beneath the seating and storage -->
+        <a-circle position="4.8 .018 2.5" rotation="-90 0 0" radius="1.9" material="color:#171b19;transparent:true;opacity:.32;roughness:1"></a-circle>
+        <a-circle position="6.3 .018 -6.6" rotation="-90 0 0" radius="1.25" material="color:#171b19;transparent:true;opacity:.28;roughness:1"></a-circle>
+
+
+        <!-- NEW LOBBY SECTIONS: briefing wall, maintenance workshop, supply bay and first-aid nook -->
+        <!-- Briefing / dispatch corner along the east wall -->
+        <a-box position="8.58 2.05 4.7" width=".18" height="2.45" depth="3.6" material="color:#202724;metalness:.72;roughness:.7"></a-box>
+        <a-box position="8.46 2.05 4.7" width=".05" height="2.12" depth="3.25" material="color:#4b5149;roughness:1"></a-box>
+        <a-box position="8.40 2.05 4.7" width=".04" height="1.92" depth="3.02" material="color:#252d2a"></a-box>
+        <a-text value="SHIFT BRIEFING" position="8.34 3.05 3.55" rotation="0 -90 0" width="2.5" color="#d8c8aa" align="center"></a-text>
+        <a-box position="8.34 2.22 4.7" width=".035" height="1.08" depth="2.35" material="color:#9a8b70;roughness:1"></a-box>
+        <a-box position="8.30 2.22 4.7" width=".025" height=".98" depth="2.25" material="color:#b5ad91;roughness:1"></a-box>
+        <a-text value="SECTOR 01  -  CHECK POWER\nSECTOR 02  -  SEALED\nREPORT TO CONTROL" position="8.27 2.45 4.7" rotation="0 -90 0" width="1.85" color="#343a34" align="center"></a-text>
+        <a-box position="8.25 .95 4.7" width=".55" height=".12" depth="2.65" material="color:#252b28;metalness:.7"></a-box>
+        <a-box position="8.12 .48 3.55" width=".09" height=".95" depth=".09" mixin="darkmetal"></a-box>
+        <a-box position="8.12 .48 5.85" width=".09" height=".95" depth=".09" mixin="darkmetal"></a-box>
+        <a-box position="7.95 1.05 4.15" width=".32" height=".08" depth=".42" material="color:#4a514a"></a-box>
+        <a-box position="7.95 1.05 5.05" width=".32" height=".08" depth=".42" material="color:#4a514a"></a-box>
+        <!-- Workshop / repair bench -->
+        <a-box position="4.0 .98 -3.9" width="3.5" height=".16" depth="1.25" material="color:#423c32;roughness:.95"></a-box>
+        <a-box position="2.45 .48 -3.9" width=".13" height=".96" depth=".13" mixin="darkmetal"></a-box>
+        <a-box position="5.55 .48 -3.9" width=".13" height=".96" depth=".13" mixin="darkmetal"></a-box>
+        <a-box position="4.0 1.1 -3.27" width="3.35" height=".055" depth=".06" material="color:#a24d32;metalness:.65"></a-box>
+        <a-box position="3.0 1.13 -3.75" width=".75" height=".12" depth=".42" material="color:#1b211f;metalness:.7"></a-box>
+        <a-cylinder position="4.05 1.19 -3.75" radius=".17" height=".12" material="color:#8c5a36;metalness:.65"></a-cylinder>
+        <a-box position="5.0 1.15 -3.75" width=".58" height=".08" depth=".35" material="color:#a69b7f"></a-box>
+        <a-text value="MAINTENANCE  /  TOOL CHECK" position="2.35 2.35 -4.9" width="3.8" color="#d1b99a"></a-text>
+        <a-box position="2.35 1.9 -4.88" width="1.5" height=".78" depth=".12" material="color:#1a201e;metalness:.65"></a-box>
+        <a-box position="2.35 1.9 -4.80" width="1.32" height=".58" depth=".04" material="color:#273b36;emissive:#16352a;emissiveIntensity:.25"></a-box>
+        <a-text value="TOOLS\nIN / OUT\nLOGGED" position="2.35 1.9 -4.76" width="1.2" align="center" color="#9eb8a2"></a-text>
+        <!-- Pegboard with hanging tool silhouettes -->
+        <a-box position="5.95 2.0 -4.95" width="2.25" height="1.65" depth=".12" material="color:#5b5141;roughness:1"></a-box>
+        <a-box position="5.95 2.0 -4.86" width="2.08" height="1.48" depth=".035" material="color:#292f2b"></a-box>
+        <a-cylinder position="5.35 2.0 -4.79" radius=".045" height=".8" rotation="0 0 18" material="color:#b1a58d;metalness:.6"></a-cylinder>
+        <a-cylinder position="5.85 2.0 -4.79" radius=".045" height=".65" rotation="0 0 -15" material="color:#b1a58d;metalness:.6"></a-cylinder>
+        <a-box position="6.35 2.05 -4.79" width=".09" height=".75" depth=".06" material="color:#a34c32"></a-box>
+        <a-box position="6.7 1.85 -4.79" width=".38" height=".12" depth=".06" material="color:#b0a58e"></a-box>
+        <!-- Supply shelving with bins -->
+        <a-box position="-4.5 1.3 2.3" width="2.5" height="2.6" depth=".65" material="color:#252c29;metalness:.75"></a-box>
+        <a-box position="-4.5 .55 1.95" width="2.35" height=".08" depth=".75" material="color:#7b4c34"></a-box>
+        <a-box position="-4.5 1.35 1.95" width="2.35" height=".08" depth=".75" material="color:#7b4c34"></a-box>
+        <a-box position="-4.5 2.15 1.95" width="2.35" height=".08" depth=".75" material="color:#7b4c34"></a-box>
+        <a-box position="-5.25 .9 1.85" width=".55" height=".55" depth=".42" material="color:#4b594e"></a-box>
+        <a-box position="-4.5 .9 1.85" width=".55" height=".55" depth=".42" material="color:#565044"></a-box>
+        <a-box position="-3.75 .9 1.85" width=".55" height=".55" depth=".42" material="color:#414a45"></a-box>
+        <a-box position="-5.25 1.7 1.85" width=".55" height=".55" depth=".42" material="color:#555346"></a-box>
+        <a-box position="-4.5 1.7 1.85" width=".55" height=".55" depth=".42" material="color:#45514a"></a-box>
+        <a-box position="-3.75 1.7 1.85" width=".55" height=".55" depth=".42" material="color:#51463c"></a-box>
+        <a-text value="SUPPLIES  /  RATIONED" position="-5.75 2.95 1.9" width="3.2" color="#cbb99b"></a-text>
+        <!-- First-aid / utility nook -->
+        <a-box position="-5.95 1.0 -4.3" width="1.6" height="1.9" depth=".85" material="color:#333c37;metalness:.55"></a-box>
+        <a-box position="-5.95 1.95 -3.84" width="1.45" height=".08" depth=".06" material="color:#a9a58f"></a-box>
+        <a-box position="-5.95 1.0 -3.82" width="1.35" height="1.55" depth=".05" material="color:#58645a"></a-box>
+        <a-box position="-5.95 1.0 -3.77" width=".18" height=".85" depth=".035" material="color:#ded8c5"></a-box>
+        <a-box position="-5.95 1.0 -3.74" width=".85" height=".18" depth=".035" material="color:#ded8c5"></a-box>
+        <a-text value="FIRST AID" position="-6.8 2.25 -3.72" width="2.0" color="#d8d1bb"></a-text>
+        <a-box position="-5.95 .12 -4.3" width="1.25" height=".12" depth=".7" material="color:#242a27;metalness:.7"></a-box>
+        <a-box position="-5.95 .72 -4.3" width="1.12" height=".08" depth=".55" material="color:#b5ad99"></a-box>
+        <a-cylinder position="-6.25 1.0 -4.3" radius=".09" height=".42" material="color:#d4cbb7"></a-cylinder>
+        <a-box position="-5.65 1.0 -4.3" width=".28" height=".25" depth=".28" material="color:#4c6554"></a-box>
+        <!-- Wall clock and notice frame -->
+        <a-cylinder position="0 3.15 7.78" radius=".42" height=".08" rotation="90 0 0" material="color:#1a201e;metalness:.7"></a-cylinder>
+        <a-cylinder position="0 3.15 7.72" radius=".34" height=".025" rotation="90 0 0" material="color:#c3b99f"></a-cylinder>
+        <a-box position="-.03 3.15 7.68" width=".025" height=".25" depth=".02" material="color:#242724"></a-box>
+        <a-box position=".12 3.22 7.68" width=".2" height=".025" depth=".02" rotation="0 0 25" material="color:#242724"></a-box>
+        <a-text value="CREW NOTICE  /  KEEP THIS AREA CLEAR" position="-2.8 3.05 7.76" width="5.6" color="#c9bca5"></a-text>
+        <!-- Extra overhead practical lights and conduit details -->
+        <a-box position="-4 3.55 0" width="2.2" height=".08" depth=".38" material="color:#b4b8a9;emissive:#8a9b8b;emissiveIntensity:.35"></a-box>
+        <a-box position="4 3.55 -1.2" width="2.2" height=".08" depth=".38" material="color:#b4b8a9;emissive:#8a9b8b;emissiveIntensity:.28"></a-box>
+        <a-entity light="type:point;intensity:.55;distance:8;color:#d2c7a9" position="4 3.2 -2.5"></a-entity>
+        <a-entity light="type:point;intensity:.35;distance:7;color:#b8c7b8" position="-4 3.0 2"></a-entity>
+
+
+        <!-- Expanded east wing: crew commons / battered furniture -->
+        <a-text value="CREW COMMONS  /  EAST WING" position="10.0 3.2 -10.8" width="6.5" color="#c8b69b"></a-text>
+        <a-box position="11.2 .72 -8.8" width="4.6" height=".18" depth="1.0" material="color:#403a32;roughness:1"></a-box>
+        <a-box position="9.1 .38 -8.8" width=".12" height=".7" depth=".8" mixin="rust"></a-box>
+        <a-box position="13.3 .38 -8.8" width=".12" height=".7" depth=".8" mixin="rust"></a-box>
+        <a-box position="11.2 .83 -8.8" width="4.65" height=".1" depth="1.04" material="color:#59483b;roughness:1"></a-box>
+        <a-box position="11.2 1.22 -9.28" width="4.55" height=".68" depth=".12" material="color:#34332e"></a-box>
+        <a-box position="8.7 .48 -6.6" width="1.2" height=".95" depth="1.0" mixin="rust"></a-box>
+        <a-box position="10.0 .48 -6.6" width="1.2" height=".95" depth="1.0" mixin="darkmetal"></a-box>
+        <a-box position="11.3 .48 -6.6" width="1.2" height=".95" depth="1.0" mixin="rust"></a-box>
+        <a-box position="13.7 .52 -6.6" width="1.4" height="1.0" depth="1.1" material="color:#343a35;metalness:.65"></a-box>
+        <a-box position="13.7 1.06 -6.02" width="1.15" height=".12" depth=".08" material="color:#9d5537"></a-box>
+        <a-text value="LOCKER BANK  /  CREW 07-12" position="8.2 2.1 -5.8" width="5.2" color="#c7b99e"></a-text>
+
+        <!-- West wing: loading / equipment storage -->
+        <a-text value="EQUIPMENT DEPOT" position="-15.0 3.15 -10.6" width="5.0" color="#c7b69c"></a-text>
+        <a-box position="-12.8 1.45 -9.0" width="5.2" height="2.9" depth=".75" material="color:#252d29;metalness:.75"></a-box>
+        <a-box position="-12.8 .65 -8.58" width="5.0" height=".12" depth=".08" material="color:#80513a"></a-box>
+        <a-box position="-12.8 1.55 -8.58" width="5.0" height=".12" depth=".08" material="color:#80513a"></a-box>
+        <a-box position="-14.7 1.05 -8.45" width=".8" height=".7" depth=".55" material="color:#4b554c"></a-box>
+        <a-box position="-13.4 1.05 -8.45" width=".8" height=".7" depth=".55" material="color:#53483c"></a-box>
+        <a-box position="-12.1 1.05 -8.45" width=".8" height=".7" depth=".55" material="color:#3d4942"></a-box>
+        <a-box position="-10.8 1.05 -8.45" width=".8" height=".7" depth=".55" material="color:#594b3b"></a-box>
+        <a-box position="-14.7 2.0 -8.45" width=".8" height=".7" depth=".55" material="color:#4a5049"></a-box>
+        <a-box position="-13.4 2.0 -8.45" width=".8" height=".7" depth=".55" material="color:#594b3d"></a-box>
+        <a-box position="-12.1 2.0 -8.45" width=".8" height=".7" depth=".55" material="color:#46534a"></a-box>
+        <a-box position="-10.8 2.0 -8.45" width=".8" height=".7" depth=".55" material="color:#51483c"></a-box>
+        <a-box position="-14.5 .55 -5.6" width="2.1" height="1.1" depth="1.5" mixin="rust"></a-box>
+        <a-box position="-12.2 .4 -5.3" width="1.6" height=".8" depth="1.2" mixin="rust"></a-box>
+        <a-box position="-14.5 1.15 -5.6" width="2.18" height=".12" depth="1.55" mixin="darkmetal"></a-box>
+        <a-text value="CRATES / RETURN HERE" position="-15.0 2.6 -5.1" width="4.5" color="#c4b59c"></a-text>
+
+        <!-- South wing: notice / vending / waiting corner -->
+        <a-text value="INTAKE  /  WAITING AREA" position="8.2 3.05 11.8" width="6.0" color="#c9b99e"></a-text>
+        <a-box position="10.6 1.25 11.7" width="1.45" height="2.5" depth=".75" material="color:#252b28;metalness:.7"></a-box>
+        <a-box position="10.6 1.45 11.28" width="1.12" height="1.35" depth=".05" material="color:#1b2421"></a-box>
+        <a-box position="10.6 1.45 11.24" width=".95" height="1.1" depth=".025" material="color:#48554a;emissive:#263b2c;emissiveIntensity:.22"></a-box>
+        <a-text value="SUPPLY\nDISPENSER" position="10.6 1.45 11.20" width="1.0" align="center" color="#d2c5a9"></a-text>
+        <a-box position="13.5 .72 11.4" width="3.8" height=".16" depth=".9" material="color:#454036"></a-box>
+        <a-box position="11.9 .38 11.4" width=".12" height=".7" depth=".7" mixin="rust"></a-box>
+        <a-box position="15.1 .38 11.4" width=".12" height=".7" depth=".7" mixin="rust"></a-box>
+        <a-box position="13.5 1.0 11.82" width="3.75" height=".52" depth=".12" material="color:#34312d"></a-box>
+        <a-box position="13.5 1.27 11.76" width="3.75" height=".07" depth=".14" material="color:#8b5035"></a-box>
+        <a-box position="7.5 .5 9.2" width="1.3" height="1.0" depth="1.0" mixin="rust"></a-box>
+        <a-box position="8.3 .5 9.0" width="1.1" height="1.0" depth="1.0" mixin="darkmetal"></a-box>
+        <a-box position="14.9 .55 8.8" width="1.6" height="1.1" depth="1.2" mixin="rust"></a-box>
+        <a-text value="WAIT FOR DISPATCH" position="11.1 2.0 13.45" width="4.8" color="#bfb39d"></a-text>
+
+        <!-- North-east utility / generator alcove -->
+        <a-text value="POWER DISTRIBUTION" position="9.4 3.1 -12.0" width="5.2" color="#d0bda1"></a-text>
+        <a-box position="12.7 1.65 -12.0" width="3.5" height="3.0" depth="1.1" material="color:#29312d;metalness:.75"></a-box>
+        <a-box position="12.7 1.75 -11.42" width="3.15" height="2.25" depth=".08" material="color:#1b211e"></a-box>
+        <a-box position="11.55 1.75 -11.35" width=".7" height="1.2" depth=".05" material="color:#3e5147;emissive:#203c2b;emissiveIntensity:.35"></a-box>
+        <a-box position="12.7 1.75 -11.35" width=".7" height="1.2" depth=".05" material="color:#4a3329;emissive:#512012;emissiveIntensity:.3"></a-box>
+        <a-box position="13.85 1.75 -11.35" width=".7" height="1.2" depth=".05" material="color:#39413c"></a-box>
+        <a-cylinder position="11.55 1.0 -11.28" radius=".11" height=".08" rotation="90 0 0" material="color:#b34c31;emissive:#8a2415;emissiveIntensity:.6"></a-cylinder>
+        <a-cylinder position="12.7 1.0 -11.28" radius=".11" height=".08" rotation="90 0 0" material="color:#b9a05b;emissive:#77612a;emissiveIntensity:.5"></a-cylinder>
+        <a-cylinder position="13.85 1.0 -11.28" radius=".11" height=".08" rotation="90 0 0" material="color:#64806b;emissive:#31543c;emissiveIntensity:.5"></a-cylinder>
+
+        <!-- Rust-brown round pipe network: wall risers, ceiling mains, elbows and flanges -->
+        <a-cylinder position="-15.55 2.75 -2" radius=".19" height="22" rotation="90 0 0" material="color:#75452f;roughness:.94;metalness:.62"></a-cylinder>
+        <a-cylinder position="15.55 2.75 1" radius=".16" height="22" rotation="90 0 0" material="color:#825038;roughness:.94;metalness:.58"></a-cylinder>
+        <a-cylinder position="-11 3.55 -1" radius=".17" height="30" rotation="90 0 0" material="color:#7d4a31;roughness:.93;metalness:.62"></a-cylinder>
+        <a-cylinder position="11 3.55 -1" radius=".14" height="30" rotation="90 0 0" material="color:#75452f;roughness:.94;metalness:.6"></a-cylinder>
+        <a-cylinder position="0 3.58 -13.2" radius=".2" height="30" rotation="0 0 90" material="color:#7b4932;roughness:.95;metalness:.6"></a-cylinder>
+        <a-cylinder position="0 3.58 13.2" radius=".17" height="30" rotation="0 0 90" material="color:#805039;roughness:.95;metalness:.6"></a-cylinder>
+        <a-cylinder position="-11 3.05 -11" radius=".2" height="5.0" rotation="0 0 90" material="color:#74432e;roughness:.95;metalness:.6"></a-cylinder>
+        <a-cylinder position="11 3.05 11" radius=".2" height="5.0" rotation="0 0 90" material="color:#74432e;roughness:.95;metalness:.6"></a-cylinder>
+        <!-- pipe flange collars and visible bolt heads -->
+        <a-cylinder position="-15.55 1.0 -2" radius=".27" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="-15.55 2.0 -2" radius=".27" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="-15.55 3.0 -2" radius=".27" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="15.55 1.0 1" radius=".23" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="15.55 2.0 1" radius=".23" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="15.55 3.0 1" radius=".23" height=".13" rotation="90 0 0" material="color:#493a30;metalness:.75"></a-cylinder>
+        <a-cylinder position="-11 3.55 -1" radius=".25" height=".12" rotation="90 0 0" material="color:#4c3b30;metalness:.75"></a-cylinder>
+        <a-cylinder position="-11 3.55 5" radius=".25" height=".12" rotation="90 0 0" material="color:#4c3b30;metalness:.75"></a-cylinder>
+        <a-cylinder position="11 3.55 -1" radius=".22" height=".12" rotation="90 0 0" material="color:#4c3b30;metalness:.75"></a-cylinder>
+        <a-cylinder position="11 3.55 5" radius=".22" height=".12" rotation="90 0 0" material="color:#4c3b30;metalness:.75"></a-cylinder>
+        <!-- Small hex-bolt heads along the visible pipe flange bands -->
+        <a-cylinder position="-15.55 1.0 -2.27" radius=".045" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <a-cylinder position="-15.55 1.0 -1.73" radius=".045" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <a-cylinder position="-15.55 2.0 -2.27" radius=".045" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <a-cylinder position="-15.55 2.0 -1.73" radius=".045" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <a-cylinder position="15.55 1.0 .78" radius=".04" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <a-cylinder position="15.55 1.0 1.22" radius=".04" height=".06" rotation="90 0 0" material="color:#b0a18a;metalness:.85"></a-cylinder>
+        <!-- Pipe support saddles and wall brackets -->
+        <a-box position="-15.3 2.75 -2" width=".5" height=".13" depth=".45" material="color:#343a35;metalness:.8"></a-box>
+        <a-box position="15.3 2.75 1" width=".5" height=".13" depth=".45" material="color:#343a35;metalness:.8"></a-box>
+        <a-box position="-11 3.25 -1" width=".5" height=".13" depth=".45" material="color:#343a35;metalness:.8"></a-box>
+        <a-box position="11 3.25 -1" width=".5" height=".13" depth=".45" material="color:#343a35;metalness:.8"></a-box>
+
+        <!-- Extra urban clutter: cable trunking, wall panels, warning placards and floor grates -->
+        <a-box position="0 3.35 -13.65" width="26" height=".22" depth=".2" material="color:#252c29;metalness:.7"></a-box>
+        <a-box position="-15.65 2.0 7" width=".12" height="2.2" depth="5.0" material="color:#3b403b;metalness:.55"></a-box>
+        <a-box position="15.65 1.8 -7" width=".12" height="2.6" depth="5.5" material="color:#3b403b;metalness:.55"></a-box>
+        <a-box position="-2.5 .035 11.5" width="5.2" height=".05" depth="1.0" material="color:#202522;metalness:.8"></a-box>
+        <a-box position="-2.5 .065 11.5" width="4.8" height=".02" depth=".05" material="color:#8d5839"></a-box>
+        <a-box position="-2.5 .065 11.2" width="4.8" height=".02" depth=".05" material="color:#8d5839"></a-box>
+        <a-box position="-2.5 .065 11.8" width="4.8" height=".02" depth=".05" material="color:#8d5839"></a-box>
+        <a-box position="-14.8 2.65 3.2" width=".12" height="1.4" depth="2.3" material="color:#6a4b37;roughness:1"></a-box>
+        <a-text value="AUTHORIZED PERSONNEL ONLY" position="-14.7 2.7 2.0" rotation="0 90 0" width="3.4" color="#d4b99b"></a-text>
+        <a-box position="14.9 2.6 3.0" width=".12" height="1.5" depth="2.2" material="color:#6a4b37;roughness:1"></a-box>
+        <a-text value="NO ENTRY / SERVICE" position="14.7 2.7 2.1" rotation="0 -90 0" width="3.2" color="#d4b99b"></a-text>
+        <a-entity light="type:point;intensity:.5;distance:12;color:#c7b69a" position="11 3.2 8"></a-entity>
+        <a-entity light="type:point;intensity:.35;distance:10;color:#b06a45" position="-12 3.0 4"></a-entity>
+
+
+        <!-- COSMETIC ROOM: enclosed urban-industrial showroom inside the safe lobby -->
+        <a-entity id="cosmeticRoom">
+          <a-box position="10.0 2.0 -5.2" width="10.2" height="4" depth=".28" material="color:#3d403b;roughness:1"></a-box>
+          <a-box position="5.0 2.0 .0" width=".28" height="4" depth="10.6" material="color:#3d403b;roughness:1"></a-box>
+          <a-box position="15.0 2.0 .0" width=".28" height="4" depth="10.6" material="color:#3d403b;roughness:1"></a-box>
+          <a-box position="10.0 .12 0" width="10" height=".18" depth="10.2" material="color:#292e2b;metalness:.45;roughness:1"></a-box>
+          <a-box position="10.0 3.95 0" width="10" height=".18" depth="10.2" material="color:#222825;metalness:.7"></a-box>
+          <a-text value="COSMETIC DEPARTMENT" align="center" position="10 3.25 -5.0" width="8" color="#d2c2a5"></a-text>
+          <a-text value="SELECT YOUR FIELD GEAR" align="center" position="10 2.85 -4.98" width="5.5" color="#a85c3c"></a-text>
+          <a-box position="10 2.2 5.0" width="3.0" height="2.7" depth=".18" material="color:#242b28;metalness:.8"></a-box>
+          <a-box position="10 2.2 4.88" width="2.5" height="2.2" depth=".06" material="color:#111715;emissive:#182a24;emissiveIntensity:.25"></a-box>
+          <a-text value="GEAR ISSUE" align="center" position="10 2.45 4.82" width="3" color="#b6c0b5"></a-text>
+          <a-box position="10 1.2 4.75" width="2.4" height=".08" depth=".45" material="color:#765039;metalness:.5"></a-box>
+          <a-entity light="type:ambient;intensity:.25;color:#c0c7bd"></a-entity>
+        
+          <!-- Rust Crown display pedestal and dedicated mini spotlight -->
+          <a-box position="6.35 .48 -3.55" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="6.35 .9 -3.55" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="6.35 .08 -3.55" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="6.35 1.22 -3.55" radius=".31" radius-tubular=".07" material="color:#8b4b32;metalness:.65"></a-torus><a-cone position="6.35 1.47 -3.55" radius-bottom=".32" radius-top=".12" height=".42" material="color:#8b4b32;metalness:.55"></a-cone>
+          <a-cone position="6.35 3.35 -3.55" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="6.35 3.05 -3.55"></a-entity>
+          <a-cylinder position="6.35 3.7 -3.55" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="RUST CROWN" align="center" position="6.35 1.02 -3.0199999999999996" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Hazard Cap display pedestal and dedicated mini spotlight -->
+          <a-box position="8.78 .48 -3.55" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="8.78 .9 -3.55" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="8.78 .08 -3.55" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-cylinder position="8.78 1.28 -3.55" radius=".31" height=".25" material="color:#b58b39"></a-cylinder><a-sphere position="8.78 1.43 -3.55" radius=".31" scale="1 .48 1" material="color:#b58b39"></a-sphere><a-box position="8.78 1.18 -3.3" width=".48" height=".06" depth=".28" material="color:#343936"></a-box>
+          <a-cone position="8.78 3.35 -3.55" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="8.78 3.05 -3.55"></a-entity>
+          <a-cylinder position="8.78 3.7 -3.55" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="HAZARD CAP" align="center" position="8.78 1.02 -3.0199999999999996" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Night Goggles display pedestal and dedicated mini spotlight -->
+          <a-box position="11.21 .48 -3.55" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="11.21 .9 -3.55" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="11.21 .08 -3.55" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="11.21 1.3 -3.55" radius=".2" radius-tubular=".065" material="color:#344c48;metalness:.7"></a-torus><a-torus position="11.590000000000002 1.3 -3.55" radius=".2" radius-tubular=".065" material="color:#344c48;metalness:.7"></a-torus><a-box position="11.4 1.3 -3.55" width=".22" height=".08" depth=".08" material="color:#77786d"></a-box>
+          <a-cone position="11.21 3.35 -3.55" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="11.21 3.05 -3.55"></a-entity>
+          <a-cylinder position="11.21 3.7 -3.55" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="NIGHT GOGGLES" align="center" position="11.21 1.02 -3.0199999999999996" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Radio Headset display pedestal and dedicated mini spotlight -->
+          <a-box position="13.64 .48 -3.55" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="13.64 .9 -3.55" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="13.64 .08 -3.55" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="13.64 1.34 -3.55" radius=".32" radius-tubular=".07" arc="180" material="color:#59615b"></a-torus><a-cylinder position="13.34 1.28 -3.55" radius=".13" height=".12" rotation="0 0 90" material="color:#242b29"></a-cylinder><a-cylinder position="13.940000000000001 1.28 -3.55" radius=".13" height=".12" rotation="0 0 90" material="color:#242b29"></a-cylinder>
+          <a-cone position="13.64 3.35 -3.55" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="13.64 3.05 -3.55"></a-entity>
+          <a-cylinder position="13.64 3.7 -3.55" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="RADIO HEADSET" align="center" position="13.64 1.02 -3.0199999999999996" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Worker Helmet display pedestal and dedicated mini spotlight -->
+          <a-box position="6.35 .48 -1.5499999999999998" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="6.35 .9 -1.5499999999999998" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="6.35 .08 -1.5499999999999998" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-sphere position="6.35 1.35 -1.5499999999999998" radius=".34" scale="1 .55 1" material="color:#a65b37;metalness:.4"></a-sphere><a-box position="6.35 1.18 -1.4299999999999997" width=".72" height=".08" depth=".45" material="color:#343a35"></a-box>
+          <a-cone position="6.35 3.35 -1.5499999999999998" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="6.35 3.05 -1.5499999999999998"></a-entity>
+          <a-cylinder position="6.35 3.7 -1.5499999999999998" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="WORKER HELMET" align="center" position="6.35 1.02 -1.0199999999999998" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Steel Halo display pedestal and dedicated mini spotlight -->
+          <a-box position="8.78 .48 -1.5499999999999998" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="8.78 .9 -1.5499999999999998" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="8.78 .08 -1.5499999999999998" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="8.78 1.55 -1.5499999999999998" radius=".34" radius-tubular=".045" rotation="90 0 0" material="color:#9a9b8c;metalness:.8"></a-torus>
+          <a-cone position="8.78 3.35 -1.5499999999999998" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="8.78 3.05 -1.5499999999999998"></a-entity>
+          <a-cylinder position="8.78 3.7 -1.5499999999999998" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="STEEL HALO" align="center" position="8.78 1.02 -1.0199999999999998" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Respirator display pedestal and dedicated mini spotlight -->
+          <a-box position="11.21 .48 -1.5499999999999998" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="11.21 .9 -1.5499999999999998" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="11.21 .08 -1.5499999999999998" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="11.21 1.27 -1.5499999999999998" width=".58" height=".32" depth=".25" radius=".06" material="color:#56615b;metalness:.4"></a-box><a-cylinder position="11.21 1.27 -1.39" radius=".12" height=".05" rotation="90 0 0" material="color:#1d2522"></a-cylinder>
+          <a-cone position="11.21 3.35 -1.5499999999999998" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="11.21 3.05 -1.5499999999999998"></a-entity>
+          <a-cylinder position="11.21 3.7 -1.5499999999999998" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="RESPIRATOR" align="center" position="11.21 1.02 -1.0199999999999998" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Signal Beanie display pedestal and dedicated mini spotlight -->
+          <a-box position="13.64 .48 -1.5499999999999998" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="13.64 .9 -1.5499999999999998" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="13.64 .08 -1.5499999999999998" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-sphere position="13.64 1.33 -1.5499999999999998" radius=".32" scale="1 .72 1" material="color:#7b3930"></a-sphere><a-cylinder position="13.64 1.12 -1.5499999999999998" radius=".31" height=".12" material="color:#b4a68d"></a-cylinder>
+          <a-cone position="13.64 3.35 -1.5499999999999998" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="13.64 3.05 -1.5499999999999998"></a-entity>
+          <a-cylinder position="13.64 3.7 -1.5499999999999998" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="SIGNAL BEANIE" align="center" position="13.64 1.02 -1.0199999999999998" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Pipe Wrench display pedestal and dedicated mini spotlight -->
+          <a-box position="6.35 .48 0.4500000000000002" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="6.35 .9 0.4500000000000002" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="6.35 .08 0.4500000000000002" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-cylinder position="6.35 1.35 0.4500000000000002" radius=".07" height=".68" material="color:#7b6547;metalness:.7"></a-cylinder><a-torus position="6.35 1.69 0.4500000000000002" radius=".16" radius-tubular=".05" material="color:#7b6547"></a-torus>
+          <a-cone position="6.35 3.35 0.4500000000000002" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="6.35 3.05 0.4500000000000002"></a-entity>
+          <a-cylinder position="6.35 3.7 0.4500000000000002" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="PIPE WRENCH" align="center" position="6.35 1.02 0.9800000000000002" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Mini Antlers display pedestal and dedicated mini spotlight -->
+          <a-box position="8.78 .48 0.4500000000000002" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="8.78 .9 0.4500000000000002" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="8.78 .08 0.4500000000000002" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-cylinder position="8.62 1.48 0.4500000000000002" radius=".045" height=".55" rotation="0 0 -18" material="color:#b5aa91"></a-cylinder><a-cylinder position="8.94 1.48 0.4500000000000002" radius=".045" height=".55" rotation="0 0 18" material="color:#b5aa91"></a-cylinder><a-cylinder position="8.49 1.65 0.4500000000000002" radius=".035" height=".25" rotation="0 0 -45" material="color:#b5aa91"></a-cylinder><a-cylinder position="9.069999999999999 1.65 0.4500000000000002" radius=".035" height=".25" rotation="0 0 45" material="color:#b5aa91"></a-cylinder>
+          <a-cone position="8.78 3.35 0.4500000000000002" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="8.78 3.05 0.4500000000000002"></a-entity>
+          <a-cylinder position="8.78 3.7 0.4500000000000002" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="MINI ANTLERS" align="center" position="8.78 1.02 0.9800000000000002" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Cracked Visor display pedestal and dedicated mini spotlight -->
+          <a-box position="11.21 .48 0.4500000000000002" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="11.21 .9 0.4500000000000002" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="11.21 .08 0.4500000000000002" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="11.21 1.34 0.4500000000000002" width=".72" height=".28" depth=".12" material="color:#6c8980;transparent:true;opacity:.72;metalness:.6"></a-box><a-box position="11.21 1.5 0.4500000000000002" width=".76" height=".06" depth=".16" material="color:#343c37"></a-box>
+          <a-cone position="11.21 3.35 0.4500000000000002" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="11.21 3.05 0.4500000000000002"></a-entity>
+          <a-cylinder position="11.21 3.7 0.4500000000000002" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="CRACKED VISOR" align="center" position="11.21 1.02 0.9800000000000002" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Caution Shades display pedestal and dedicated mini spotlight -->
+          <a-box position="13.64 .48 0.4500000000000002" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="13.64 .9 0.4500000000000002" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="13.64 .08 0.4500000000000002" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="13.440000000000001 1.33 0.4500000000000002" width=".32" height=".2" depth=".12" material="color:#c19a42;metalness:.7"></a-box><a-box position="13.84 1.33 0.4500000000000002" width=".32" height=".2" depth=".12" material="color:#c19a42;metalness:.7"></a-box><a-box position="13.64 1.35 0.4500000000000002" width=".12" height=".06" depth=".1" material="color:#242b28"></a-box>
+          <a-cone position="13.64 3.35 0.4500000000000002" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="13.64 3.05 0.4500000000000002"></a-entity>
+          <a-cylinder position="13.64 3.7 0.4500000000000002" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="CAUTION SHADES" align="center" position="13.64 1.02 0.9800000000000002" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Rust Bucket display pedestal and dedicated mini spotlight -->
+          <a-box position="6.35 .48 2.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="6.35 .9 2.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="6.35 .08 2.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-cylinder position="6.35 1.3 2.45" radius-top=".28" radius-bottom=".22" height=".48" material="color:#87513a;metalness:.45"></a-cylinder><a-torus position="6.35 1.55 2.45" radius=".28" radius-tubular=".035" material="color:#a69b86"></a-torus>
+          <a-cone position="6.35 3.35 2.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="6.35 3.05 2.45"></a-entity>
+          <a-cylinder position="6.35 3.7 2.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="RUST BUCKET" align="center" position="6.35 1.02 2.9800000000000004" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Cable Horns display pedestal and dedicated mini spotlight -->
+          <a-box position="8.78 .48 2.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="8.78 .9 2.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="8.78 .08 2.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-cone position="8.58 1.48 2.45" radius-bottom=".13" radius-top=".015" height=".55" rotation="0 0 -25" material="color:#4b514b"></a-cone><a-cone position="8.979999999999999 1.48 2.45" radius-bottom=".13" radius-top=".015" height=".55" rotation="0 0 25" material="color:#4b514b"></a-cone>
+          <a-cone position="8.78 3.35 2.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="8.78 3.05 2.45"></a-entity>
+          <a-cylinder position="8.78 3.7 2.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="CABLE HORNS" align="center" position="8.78 1.02 2.9800000000000004" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Old Camera display pedestal and dedicated mini spotlight -->
+          <a-box position="11.21 .48 2.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="11.21 .9 2.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="11.21 .08 2.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="11.21 1.3 2.45" width=".58" height=".38" depth=".3" material="color:#303a37;metalness:.7"></a-box><a-cylinder position="11.21 1.3 2.6300000000000003" radius=".13" height=".08" rotation="90 0 0" material="color:#121716"></a-cylinder>
+          <a-cone position="11.21 3.35 2.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="11.21 3.05 2.45"></a-entity>
+          <a-cylinder position="11.21 3.7 2.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="OLD CAMERA" align="center" position="11.21 1.02 2.9800000000000004" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Lantern Topper display pedestal and dedicated mini spotlight -->
+          <a-box position="13.64 .48 2.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="13.64 .9 2.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="13.64 .08 2.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="13.64 1.35 2.45" width=".35" height=".4" depth=".35" material="color:#b17a3e;metalness:.6"></a-box><a-sphere position="13.64 1.35 2.6500000000000004" radius=".13" material="color:#e1c78c;emissive:#b27b32;emissiveIntensity:.6"></a-sphere>
+          <a-cone position="13.64 3.35 2.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="13.64 3.05 2.45"></a-entity>
+          <a-cylinder position="13.64 3.7 2.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="LANTERN TOPPER" align="center" position="13.64 1.02 2.9800000000000004" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Patchwork Cap display pedestal and dedicated mini spotlight -->
+          <a-box position="6.35 .48 4.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="6.35 .9 4.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="6.35 .08 4.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-sphere position="6.35 1.34 4.45" radius=".31" scale="1 .55 1" material="color:#65735d"></a-sphere><a-box position="6.35 1.16 4.69" width=".5" height=".06" depth=".28" material="color:#4a4238"></a-box>
+          <a-cone position="6.35 3.35 4.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="6.35 3.05 4.45"></a-entity>
+          <a-cylinder position="6.35 3.7 4.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="PATCHWORK CAP" align="center" position="6.35 1.02 4.98" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Bolt Crown display pedestal and dedicated mini spotlight -->
+          <a-box position="8.78 .48 4.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="8.78 .9 4.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="8.78 .08 4.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="8.78 1.3 4.45" radius=".3" radius-tubular=".07" material="color:#9a8062;metalness:.8"></a-torus><a-cylinder position="8.58 1.48 4.45" radius=".07" height=".16" material="color:#aaa18c;metalness:.85"></a-cylinder><a-cylinder position="8.78 1.48 4.65" radius=".07" height=".16" material="color:#aaa18c;metalness:.85"></a-cylinder><a-cylinder position="8.979999999999999 1.48 4.45" radius=".07" height=".16" material="color:#aaa18c;metalness:.85"></a-cylinder><a-cylinder position="8.78 1.48 4.25" radius=".07" height=".16" material="color:#aaa18c;metalness:.85"></a-cylinder>
+          <a-cone position="8.78 3.35 4.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="8.78 3.05 4.45"></a-entity>
+          <a-cylinder position="8.78 3.7 4.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="BOLT CROWN" align="center" position="8.78 1.02 4.98" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Frosted Mask display pedestal and dedicated mini spotlight -->
+          <a-box position="11.21 .48 4.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="11.21 .9 4.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="11.21 .08 4.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-box position="11.21 1.3 4.45" width=".58" height=".36" depth=".22" material="color:#aeb6ae;metalness:.25"></a-box><a-sphere position="11.21 1.33 4.6000000000000005" radius=".1" material="color:#d3ddd8"></a-sphere>
+          <a-cone position="11.21 3.35 4.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="11.21 3.05 4.45"></a-entity>
+          <a-cylinder position="11.21 3.7 4.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="FROSTED MASK" align="center" position="11.21 1.02 4.98" width="1.8" color="#d1c2a6"></a-text>
+          <!-- Foundry Goggles display pedestal and dedicated mini spotlight -->
+          <a-box position="13.64 .48 4.45" width=".92" height=".78" depth=".92" material="color:#333a35;metalness:.7;roughness:.75"></a-box>
+          <a-box position="13.64 .9 4.45" width="1.0" height=".08" depth="1.0" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="13.64 .08 4.45" width=".96" height=".08" depth=".96" material="color:#1c2320;metalness:.8"></a-box>
+          <a-torus position="13.450000000000001 1.32 4.45" radius=".17" radius-tubular=".06" material="color:#754632;metalness:.7"></a-torus><a-torus position="13.83 1.32 4.45" radius=".17" radius-tubular=".06" material="color:#754632;metalness:.7"></a-torus><a-box position="13.64 1.32 4.45" width=".18" height=".07" depth=".08" material="color:#9d8064"></a-box>
+          <a-cone position="13.64 3.35 4.45" radius-bottom=".28" radius-top=".06" height=".42" rotation="180 0 0" material="color:#252b28;metalness:.8"></a-cone>
+          <a-entity light="type:point;color:#ffe2b3;intensity:.34;distance:2.8;decay:2" position="13.64 3.05 4.45"></a-entity>
+          <a-cylinder position="13.64 3.7 4.45" radius=".035" height=".35" material="color:#414741;metalness:.8"></a-cylinder>
+          <a-text value="FOUNDRY GOGGLES" align="center" position="13.64 1.02 4.98" width="1.8" color="#d1c2a6"></a-text>
+          <a-text value="20 ITEMS  /  CREW ISSUE" align="center" position="10 .45 5.7" rotation="-90 0 0" width="5" color="#a85a3d"></a-text>
+          <a-box position="5.25 1.2 0" width=".12" height="2.4" depth="10" material="color:#805039;metalness:.6"></a-box>
+          <a-box position="14.75 1.2 0" width=".12" height="2.4" depth="10" material="color:#805039;metalness:.6"></a-box>
+        </a-entity>
+
+      </a-entity>
+
+      <!-- Main factory level -->
+      <a-entity id="factoryWorld" visible="false">
+        <a-plane rotation="-90 0 0" width="100" height="100" position="0 -.03 -35" material="color:#242826;roughness:1"></a-plane>
+        <a-box position="0 5 -55" width="44" height="10" depth=".6" mixin="concrete"></a-box>
+        <a-box position="-22 5 -35" width=".6" height="10" depth="40" mixin="concrete"></a-box>
+        <a-box position="22 5 -35" width=".6" height="10" depth="40" mixin="concrete"></a-box>
+        <a-box position="0 10 -35" width="44" height=".5" depth="40" mixin="darkmetal"></a-box>
+        <!-- structural pillars -->
+        <a-box position="-15 4.8 -22" width="1.1" height="9.6" depth="1.1" mixin="rust"></a-box>
+        <a-box position="15 4.8 -22" width="1.1" height="9.6" depth="1.1" mixin="rust"></a-box>
+        <a-box position="-15 4.8 -47" width="1.1" height="9.6" depth="1.1" mixin="rust"></a-box>
+        <a-box position="15 4.8 -47" width="1.1" height="9.6" depth="1.1" mixin="rust"></a-box>
+        <!-- overhead pipe runs -->
+        <a-cylinder position="-8 8.6 -36" radius=".32" height="38" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-cylinder position="0 8.8 -36" radius=".22" height="38" rotation="90 0 0" mixin="darkmetal"></a-cylinder>
+        <a-cylinder position="8 8.5 -36" radius=".4" height="38" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-cylinder position="-19 6.5 -36" radius=".18" height="38" rotation="90 0 0" mixin="darkmetal"></a-cylinder>
+        <!-- industrial machines -->
+        <a-box position="-9 1.8 -30" width="5" height="3.6" depth="4" mixin="darkmetal"></a-box>
+        <a-cylinder position="-9 3.7 -30" radius="1.35" height=".35" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-box position="10 2.2 -42" width="6" height="4.4" depth="5" mixin="darkmetal"></a-box>
+        <a-cylinder position="10 4.5 -42" radius="1.6" height=".4" rotation="90 0 0" mixin="rust"></a-cylinder>
+        <a-box position="0 1.2 -49" width="8" height="2.4" depth="2" mixin="rust"></a-box>
+        <!-- catwalks -->
+        <a-box position="0 5.2 -28" width="25" height=".3" depth="2.2" mixin="darkmetal"></a-box>
+        <a-box position="-12.3 6 -28" width=".15" height="1.5" depth="2.2" mixin="rust"></a-box>
+        <a-box position="12.3 6 -28" width=".15" height="1.5" depth="2.2" mixin="rust"></a-box>
+        <!-- warning lights -->
+        <a-entity light="type:point;color:#b83b27;intensity:1.8;distance:15" position="0 7 -35"></a-entity>
+        <a-entity light="type:point;color:#d5c7a6;intensity:1.1;distance:13" position="-12 7 -23"></a-entity>
+        <a-entity light="type:point;color:#b83b27;intensity:1.4;distance:12" position="14 6 -49"></a-entity>
+        <a-box position="0 9.65 -35" width="4" height=".12" depth=".5" material="color:#b1b5aa;emissive:#9ca99d;emissiveIntensity:.8"></a-box>
+        <a-text value="SECTOR 01  /  PROCESSING" position="-18 7 -54.5" width="10" color="#c7b8a5"></a-text>
+        <a-text value="POWER SYSTEMS" position="12 5 -54.5" width="8" color="#d66b51"></a-text>
+        <!-- blood-like environmental stains, stylized and non-graphic -->
+        <a-circle position="-3 .015 -25" rotation="-90 0 0" radius="1.25" material="color:#351411;roughness:1;transparent:true;opacity:.8"></a-circle>
+        <a-circle position="4 .018 -43" rotation="-90 0 0" radius=".7" material="color:#421713;roughness:1;transparent:true;opacity:.75"></a-circle>
+        <a-circle position="-13 .02 -50" rotation="-90 0 0" radius=".45" material="color:#3a1512;roughness:1;transparent:true;opacity:.8"></a-circle>
+        <!-- distant silhouette creature placeholder, not an active AI yet -->
+        <a-entity id="distantShape" position="0 0 -51">
+          <a-capsule position="0 1.45 0" radius=".42" height="2.7" material="color:#101312;roughness:1"></a-capsule>
+          <a-sphere position="-.17 2.15 .32" radius=".07" material="color:#c34b32;emissive:#9d2c1c;emissiveIntensity:1.4"></a-sphere>
+          <a-sphere position=".17 2.15 .32" radius=".07" material="color:#c34b32;emissive:#9d2c1c;emissiveIntensity:1.4"></a-sphere>
+        </a-entity>
+        <a-entity light="type:ambient;intensity:.22;color:#89918b"></a-entity>
+        <!-- Roaming creatures: these exist ONLY inside factoryWorld, never in the safe lobby. -->
+        <a-text value="EXPERIMENT 119" align="center" position="-13 3.25 -35"
+          rotation="0 0 0" width="5" color="#d56a55" opacity=".9"></a-text>
+        <a-text value="SCARY BABOON" align="center" position="13 2.85 -43"
+          rotation="0 0 0" width="5" color="#c4b6a6" opacity=".9"></a-text>
+
+        <a-entity id="roamingMonster119" position="-13 0 -35"
+          monster-roam="speed:1.15;radiusX:7;radiusZ:8;minX:-19;maxX:-5;minZ:-50;maxZ:-20">
+          <!-- Experiment 119: hulking dark red ape with branching antlers -->
+          <a-entity position="0 .95 0">
+            <a-entity geometry="primitive:sphere" position="0 .25 0" scale=".58 .78 .4"
+              material="color:#351b1b;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 .42 .31" scale=".34 .42 .12"
+              material="color:#74413c;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 1.22 0" scale=".39 .42 .36"
+              material="color:#3a2020;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 1.2 .29" scale=".27 .28 .12"
+              material="color:#b5a49a;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="-.12 1.27 .39" scale=".065 .075 .04"
+              material="color:#9b2424;emissive:#5d0808;emissiveIntensity:.6"></a-entity>
+            <a-entity geometry="primitive:sphere" position=".12 1.27 .39" scale=".065 .075 .04"
+              material="color:#9b2424;emissive:#5d0808;emissiveIntensity:.6"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 1.08 .39" scale=".1 .09 .07"
+              material="color:#171414"></a-entity>
+            <!-- Antlers -->
+            <a-cylinder position="-.2 1.72 -.02" radius=".055" height=".72" rotation="0 0 -18"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <a-cylinder position="-.38 1.96 -.02" radius=".04" height=".48" rotation="0 0 -48"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <a-cylinder position="-.06 1.98 -.02" radius=".04" height=".42" rotation="0 0 32"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <a-cylinder position=".2 1.72 -.02" radius=".055" height=".72" rotation="0 0 18"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <a-cylinder position=".38 1.96 -.02" radius=".04" height=".48" rotation="0 0 48"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <a-cylinder position=".06 1.98 -.02" radius=".04" height=".42" rotation="0 0 -32"
+              material="color:#211b1b;roughness:1"></a-cylinder>
+            <!-- Long arms and claws -->
+            <a-entity geometry="primitive:capsule" position="-.57 .12 .02" radius=".2" height="1.35"
+              rotation="0 0 22" material="color:#3a2020;roughness:1"></a-entity>
+            <a-entity geometry="primitive:capsule" position=".57 .12 .02" radius=".2" height="1.35"
+              rotation="0 0 -22" material="color:#3a2020;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="-.83 -.47 .12" scale=".19 .12 .17"
+              material="color:#201819"></a-entity>
+            <a-entity geometry="primitive:sphere" position=".83 -.47 .12" scale=".19 .12 .17"
+              material="color:#201819"></a-entity>
+            <a-entity geometry="primitive:capsule" position="-.92 -.59 .19" radius=".035" height=".25"
+              rotation="0 0 25" material="color:#b7aaa0"></a-entity>
+            <a-entity geometry="primitive:capsule" position=".92 -.59 .19" radius=".035" height=".25"
+              rotation="0 0 -25" material="color:#b7aaa0"></a-entity>
+            <a-entity geometry="primitive:capsule" position="-.22 -.55 0" radius=".22" height=".75"
+              material="color:#2c1919"></a-entity>
+            <a-entity geometry="primitive:capsule" position=".22 -.55 0" radius=".22" height=".75"
+              material="color:#2c1919"></a-entity>
+          </a-entity>
+          <a-entity light="type:point;color:#9d2920;intensity:.35;distance:4" position="0 2.1 0"></a-entity>
+        </a-entity>
+
+        <a-entity id="roamingBaboon" position="13 0 -43"
+          monster-roam="speed:.9;radiusX:6;radiusZ:7;minX:5;maxX:19;minZ:-52;maxZ:-23">
+          <!-- Scary Baboon: hunched charcoal primate with red eyes and pale muzzle -->
+          <a-entity position="0 .82 0">
+            <a-entity geometry="primitive:sphere" position="0 .28 0" scale=".55 .65 .42"
+              material="color:#292523;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 1.08 .05" scale=".4 .42 .38"
+              material="color:#302a27;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="0 .98 .34" scale=".29 .23 .12"
+              material="color:#8b6257;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="-.14 1.15 .36" scale=".075 .08 .045"
+              material="color:#bd3430;emissive:#75100d;emissiveIntensity:.5"></a-entity>
+            <a-entity geometry="primitive:sphere" position=".14 1.15 .36" scale=".075 .08 .045"
+              material="color:#bd3430;emissive:#75100d;emissiveIntensity:.5"></a-entity>
+            <a-entity geometry="primitive:sphere" position="-.42 1.1 .02" scale=".14 .19 .14"
+              material="color:#171615"></a-entity>
+            <a-entity geometry="primitive:sphere" position=".42 1.1 .02" scale=".14 .19 .14"
+              material="color:#171615"></a-entity>
+            <a-entity geometry="primitive:capsule" position="-.55 .02 .04" radius=".19" height="1.3"
+              rotation="0 0 34" material="color:#292523;roughness:1"></a-entity>
+            <a-entity geometry="primitive:capsule" position=".55 .02 .04" radius=".19" height="1.3"
+              rotation="0 0 -34" material="color:#292523;roughness:1"></a-entity>
+            <a-entity geometry="primitive:sphere" position="-.83 -.48 .12" scale=".2 .12 .18"
+              material="color:#201d1b"></a-entity>
+            <a-entity geometry="primitive:sphere" position=".83 -.48 .12" scale=".2 .12 .18"
+              material="color:#201d1b"></a-entity>
+            <a-entity geometry="primitive:capsule" position="-.2 -.43 0" radius=".2" height=".72"
+              material="color:#24211f"></a-entity>
+            <a-entity geometry="primitive:capsule" position=".2 -.43 0" radius=".2" height=".72"
+              material="color:#24211f"></a-entity>
+          </a-entity>
+          <a-entity light="type:point;color:#9d2920;intensity:.22;distance:3.5" position="0 1.8 0"></a-entity>
+        </a-entity>
+
+
+        <!-- Expanded factory sub-sections: machine service bay, tool cage and conveyor line -->
+        <!-- Machine service bay -->
+        <a-box position="-16 1.15 -34" width="4.2" height="2.3" depth="3.0" material="color:#313a35;metalness:.72;roughness:.75"></a-box>
+        <a-box position="-16 2.38 -34" width="4.35" height=".14" depth="3.12" material="color:#805039;metalness:.5"></a-box>
+        <a-box position="-16 2.0 -32.45" width="3.75" height=".08" depth=".08" material="color:#bd6842"></a-box>
+        <a-text value="SERVICE BAY  A" position="-18.1 3.1 -32.2" width="4.2" color="#d0b99a"></a-text>
+        <a-cylinder position="-16 1.35 -34" radius=".58" height=".18" rotation="90 0 0" material="color:#9a4d32;metalness:.65"></a-cylinder>
+        <a-cylinder position="-16 1.35 -33.88" radius=".28" height=".2" rotation="90 0 0" material="color:#1c2421;metalness:.75"></a-cylinder>
+        <!-- Heavy worktable and tool drawers -->
+        <a-box position="15 1.05 -32" width="4.5" height=".18" depth="1.8" material="color:#4a4034;roughness:.95"></a-box>
+        <a-box position="13.1 .52 -32" width=".16" height="1.0" depth="1.45" mixin="darkmetal"></a-box>
+        <a-box position="16.9 .52 -32" width=".16" height="1.0" depth="1.45" mixin="darkmetal"></a-box>
+        <a-box position="14.0 .72 -31.05" width="1.1" height=".48" depth=".08" material="color:#252b28;metalness:.7"></a-box>
+        <a-box position="15.2 .72 -31.05" width="1.1" height=".48" depth=".08" material="color:#252b28;metalness:.7"></a-box>
+        <a-box position="16.4 .72 -31.05" width="1.1" height=".48" depth=".08" material="color:#252b28;metalness:.7"></a-box>
+        <a-text value="REPAIR / COMPONENTS" position="13.0 2.8 -33.2" width="5.0" color="#c6b59c"></a-text>
+        <a-box position="14.0 1.18 -32" width=".7" height=".12" depth=".6" material="color:#9a8c72"></a-box>
+        <a-cylinder position="15.0 1.25 -32" radius=".22" height=".18" material="color:#8b5137"></a-cylinder>
+        <a-box position="16.0 1.18 -32" width=".65" height=".12" depth=".5" material="color:#333d37"></a-box>
+        <!-- Conveyor / sorting section -->
+        <a-box position="0 .9 -40" width="12" height=".28" depth="1.6" material="color:#1b2220;metalness:.8"></a-box>
+        <a-box position="0 1.08 -40" width="11.7" height=".08" depth="1.35" material="color:#343b36;metalness:.55"></a-box>
+        <a-box position="-5.8 .45 -40" width=".16" height=".9" depth="1.2" mixin="darkmetal"></a-box>
+        <a-box position="5.8 .45 -40" width=".16" height=".9" depth="1.2" mixin="darkmetal"></a-box>
+        <a-cylinder position="-4.8 .67 -40" radius=".18" height="1.15" rotation="90 0 0" material="color:#111716;metalness:.8"></a-cylinder>
+        <a-cylinder position="4.8 .67 -40" radius=".18" height="1.15" rotation="90 0 0" material="color:#111716;metalness:.8"></a-cylinder>
+        <a-box position="-3.5 1.3 -40" width="1.0" height=".38" depth=".85" material="color:#4a554b"></a-box>
+        <a-box position="-.8 1.3 -40" width=".85" height=".38" depth=".85" material="color:#514638"></a-box>
+        <a-box position="2.2 1.3 -40" width="1.0" height=".38" depth=".85" material="color:#3e4942"></a-box>
+        <a-text value="MATERIAL TRANSFER  /  LINE 03" position="-5.7 2.0 -41.0" width="7.5" color="#c9b99e"></a-text>
+        <!-- Tool cage / secured storage -->
+        <a-box position="18.8 1.6 -48" width="5.0" height="3.2" depth=".12" material="color:#343c37;metalness:.75"></a-box>
+        <a-box position="18.8 1.6 -48" width=".08" height="3.2" depth="5.0" material="color:#343c37;metalness:.75"></a-box>
+        <a-box position="18.8 3.2 -48" width="5.0" height=".1" depth="5.0" material="color:#343c37;metalness:.75"></a-box>
+        <a-box position="18.8 .1 -48" width="5.0" height=".1" depth="5.0" material="color:#343c37;metalness:.75"></a-box>
+        <a-text value="TOOL STORAGE  /  RESTRICTED" position="16.2 3.55 -45.3" width="6.5" color="#d16a4c"></a-text>
+        <a-box position="18.8 1.0 -50.0" width="4.3" height=".08" depth=".12" material="color:#8b5437"></a-box>
+        <a-box position="18.8 2.0 -50.0" width="4.3" height=".08" depth=".12" material="color:#8b5437"></a-box>
+        <a-box position="18.8 1.0 -46.0" width="4.3" height=".08" depth=".12" material="color:#8b5437"></a-box>
+        <a-box position="18.8 2.0 -46.0" width="4.3" height=".08" depth=".12" material="color:#8b5437"></a-box>
+        <!-- Break area with battered table and stools -->
+        <a-box position="7 1.0 -22" width="3.0" height=".14" depth="1.5" material="color:#51483b;roughness:1"></a-box>
+        <a-cylinder position="7 .5 -22" radius=".09" height="1.0" material="color:#242b27;metalness:.7"></a-cylinder>
+        <a-cylinder position="5.5 .45 -22" radius=".28" height=".12" material="color:#3d443e"></a-cylinder>
+        <a-cylinder position="8.5 .45 -22" radius=".28" height=".12" material="color:#3d443e"></a-cylinder>
+        <a-cylinder position="5.5 .8 -22" radius=".07" height=".7" material="color:#252c28"></a-cylinder>
+        <a-cylinder position="8.5 .8 -22" radius=".07" height=".7" material="color:#252c28"></a-cylinder>
+        <a-text value="CREW BREAK AREA" position="5.2 2.3 -23.2" width="4.5" color="#c9b89e"></a-text>
+        <a-box position="6.1 1.13 -22" width=".45" height=".05" depth=".32" material="color:#aaa18a"></a-box>
+        <a-cylinder position="7.8 1.16 -22" radius=".12" height=".16" material="color:#3c4a40"></a-cylinder>
+        <!-- Extra industrial storage cabinets -->
+        <a-box position="-19 1.6 -42" width="2.2" height="3.2" depth="1.1" material="color:#303934;metalness:.72"></a-box>
+        <a-box position="-17.85 1.6 -42" width=".06" height="3.0" depth=".04" material="color:#9a5839"></a-box>
+        <a-box position="-19 2.3 -41.42" width="2.0" height=".06" depth=".04" material="color:#171d1a"></a-box>
+        <a-box position="-19 1.6 -41.42" width=".08" height=".28" depth=".05" material="color:#a7a18e"></a-box>
+        <a-text value="PARTS  /  C-12" position="-20 3.45 -41.35" width="3.0" color="#c9b79b"></a-text>
+        <!-- Hazard stripes around work zones -->
+        <a-box position="0 .025 -44" width="13" height=".035" depth=".12" material="color:#a17a3d"></a-box>
+        <a-box position="0 .026 -44.3" width="13" height=".035" depth=".08" material="color:#171c19"></a-box>
+        <a-box position="-12 .025 -35" width=".12" height=".035" depth="8" material="color:#a17a3d"></a-box>
+        <a-box position="-12.3 .026 -35" width=".08" height=".035" depth="8" material="color:#171c19"></a-box>
+        <!-- Ambient local fixtures -->
+        <a-entity light="type:point;intensity:.65;distance:10;color:#c0b69b" position="-16 4 -34"></a-entity>
+        <a-entity light="type:point;intensity:.5;distance:9;color:#a5b4a2" position="15 3.8 -32"></a-entity>
+        <a-entity light="type:point;intensity:.45;distance:10;color:#bf6847" position="0 4.2 -40"></a-entity>
+      </a-entity>
+    </a-entity>
+
+    <!-- Player rig: desktop look controls and WebXR controller hands -->
+    <a-entity id="rig" position="0 0 3" smooth-locomotion="speed:3.4;acceleration:12;friction:9" arm-locomotion="pushStrength:8.5;maxSpeed:5.8;contactDistance:0.28">
+      <!-- Player avatar matched to the supplied reference: charcoal furry monkey,
+           pale rounded face and chest, glossy eyes, long arms and two-pronged hands. -->
+      <a-entity id="playerModel" position="0 -0.12 -0.28">
+        <!-- Compact rounded body and pale belly patch -->
+        <a-entity id="avatarTorso" geometry="primitive:sphere" position="0 .78 0"
+          scale=".47 .62 .36" material="color:#242326;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position="0 .83 .292"
+          scale=".285 .43 .085" material="color:#aaa9a2;roughness:1"></a-entity>
+        <!-- Small curled mark on the belly -->
+        <a-entity geometry="primitive:torus" position="-.025 .72 .379"
+          rotation="0 0 0" radius=".075" radius-tubular=".018" scale="1 .82 1"
+          material="color:#252525;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position="-.085 .72 .382"
+          scale=".035 .035 .012" material="color:#252525;roughness:1"></a-entity>
+
+        <!-- Oversized rounded head with dark furry rim -->
+        <a-entity geometry="primitive:sphere" position="0 1.52 -.015"
+          scale=".49 .47 .43" material="color:#222326;roughness:1"></a-entity>
+        <!-- Broad pale face, slightly heart/cheek shaped using overlapping soft forms -->
+        <a-entity geometry="primitive:sphere" position="0 1.51 .335"
+          scale=".365 .335 .135" material="color:#b7b6af;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position="-.205 1.43 .365"
+          scale=".145 .17 .105" material="color:#b7b6af;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position=".205 1.43 .365"
+          scale=".145 .17 .105" material="color:#b7b6af;roughness:1"></a-entity>
+        <!-- Dark eye sockets and glossy black eyes -->
+        <a-entity geometry="primitive:sphere" position="-.145 1.57 .455"
+          scale=".112 .125 .065" material="color:#08090a;roughness:.18"></a-entity>
+        <a-entity geometry="primitive:sphere" position=".145 1.57 .455"
+          scale=".112 .125 .065" material="color:#08090a;roughness:.18"></a-entity>
+        <a-entity geometry="primitive:sphere" position="-.177 1.615 .505"
+          scale=".038 .026 .018" material="color:#f4f1e9;emissive:#777777;emissiveIntensity:.12"></a-entity>
+        <a-entity geometry="primitive:sphere" position=".113 1.615 .505"
+          scale=".038 .026 .018" material="color:#f4f1e9;emissive:#777777;emissiveIntensity:.12"></a-entity>
+        <!-- Tiny nose and curved friendly mouth -->
+        <a-entity geometry="primitive:sphere" position="-.035 1.405 .478"
+          scale=".025 .035 .018" material="color:#393735;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position=".035 1.405 .478"
+          scale=".025 .035 .018" material="color:#393735;roughness:1"></a-entity>
+        <a-entity geometry="primitive:torus" position="0 1.355 .475"
+          rotation="0 0 0" radius=".145" radius-tubular=".016" scale="1 .48 1"
+          material="color:#45413e;roughness:1"></a-entity>
+        <!-- Rounded dark ear pads -->
+        <a-entity geometry="primitive:sphere" position="-.475 1.53 -.025"
+          scale=".14 .19 .16" material="color:#17181a;roughness:1"></a-entity>
+        <a-entity geometry="primitive:sphere" position=".475 1.53 -.025"
+          scale=".14 .19 .16" material="color:#17181a;roughness:1"></a-entity>
+
+        <!-- Long plush arms in the reference's asymmetric pose -->
+        <a-entity id="avatarLeftArm" position="-.37 1.02 .015" rotation="0 0 34">
+          <a-entity geometry="primitive:capsule" position="-.34 -.43 0"
+            radius=".205" height="1.42" material="color:#242326;roughness:1"></a-entity>
+          <a-entity geometry="primitive:sphere" position="-.69 -1.05 .015"
+            scale=".22 .18 .2" material="color:#242326;roughness:1"></a-entity>
+          <a-entity geometry="primitive:sphere" position="-.79 -1.19 .055"
+            scale=".15 .095 .14" material="color:#242326;roughness:1"></a-entity>
+          <a-entity geometry="primitive:capsule" position="-.88 -1.29 .09"
+            rotation="0 0 25" radius=".045" height=".22"
+            material="color:#3b3937;roughness:1"></a-entity>
+          <a-entity geometry="primitive:capsule" position="-.72 -1.31 .09"
+            rotation="0 0 -20" radius=".045" height=".2"
+            material="color:#3b3937;roughness:1"></a-entity>
+        </a-entity>
+        <a-entity id="avatarRightArm" position=".37 1.03 .015" rotation="0 0 -48">
+          <a-entity geometry="primitive:capsule" position=".34 .43 0"
+            radius=".205" height="1.42" material="color:#242326;roughness:1"></a-entity>
+          <a-entity geometry="primitive:sphere" position=".69 1.05 .015"
+            scale=".22 .18 .2" material="color:#242326;roughness:1"></a-entity>
+          <a-entity geometry="primitive:sphere" position=".79 1.19 .055"
+            scale=".15 .095 .14" material="color:#aaa9a2;roughness:1"></a-entity>
+          <a-entity geometry="primitive:capsule" position=".73 1.32 .09"
+            rotation="0 0 -10" radius=".05" height=".24"
+            material="color:#aaa9a2;roughness:1"></a-entity>
+          <a-entity geometry="primitive:capsule" position=".87 1.32 .09"
+            rotation="0 0 10" radius=".05" height=".24"
+            material="color:#aaa9a2;roughness:1"></a-entity>
+        </a-entity>
+      </a-entity>
+      </a-entity>
+      <a-entity id="camera" camera look-controls position="0 1.65 0">
+        <a-cursor fuse="false" raycaster="objects:.clickable" material="color:#ddd;shader:flat;opacity:.45"></a-cursor>
+      </a-entity>
+      <a-entity id="leftHand" laser-controls="hand:left" hand-controls="hand:left" visible="true"></a-entity>
+      <a-entity id="rightHand" laser-controls="hand:right" hand-controls="hand:right" visible="true"></a-entity>
+    </a-entity>
+
+    <a-entity id="ambience" sound="src: https://cdn.aframe.io/basic-guide/audio/backgroundnoise.wav; autoplay:true; loop:true; volume:0.12"></a-entity>
+  </a-scene>
+
+  <script>
+    const lobby = document.getElementById('lobbyWorld');
+    const factory = document.getElementById('factoryWorld');
+    const rig = document.getElementById('rig');
+    const status = document.getElementById('status');
+    const fade = document.getElementById('fade');
+    const scene = document.querySelector('a-scene');
+
+    let areaTransitioning = false;
+    function switchArea(toFactory){
+      if (areaTransitioning) return;
+      if (!lobby || !factory || !rig || !fade) return;
+      areaTransitioning = true;
+
+      const enterButton = document.getElementById('enter');
+      if (enterButton) enterButton.disabled = true;
+
+      const movement = rig.components && rig.components['smooth-locomotion'];
+      if (movement && movement.velocity) movement.velocity.set(0, 0, 0);
+
+      fade.style.opacity = '1';
+      window.setTimeout(() => {
+        lobby.setAttribute('visible', toFactory ? 'false' : 'true');
+        factory.setAttribute('visible', toFactory ? 'true' : 'false');
+        rig.setAttribute('position', toFactory ? '0 0 -20' : '0 0 3');
+
+        if (movement && movement.velocity) movement.velocity.set(0, 0, 0);
+        if (status) status.textContent = toFactory
+          ? 'SECTOR 01 · FACTORY — MONSTERS ACTIVE'
+          : 'SAFE LOBBY · MONSTERS DISABLED';
+
+        fade.style.opacity = '0';
+        areaTransitioning = false;
+        if (enterButton) enterButton.disabled = false;
+      }, 550);
+    }
+
+    const enterButton = document.getElementById('enter');
+    const lobbyButton = document.getElementById('lobby');
+    if (enterButton) enterButton.addEventListener('click', () => switchArea(true));
+    if (lobbyButton) lobbyButton.addEventListener('click', () => switchArea(false));
+
+    // The physical factory door also works as an in-world play target.
+    const portalDoor = document.getElementById('factoryPortalDoor');
+    if (portalDoor) {
+      portalDoor.addEventListener('click', () => switchArea(true));
+    }
+
+    // Smooth keyboard + VR thumbstick locomotion with acceleration and damping.
+    AFRAME.registerComponent('smooth-locomotion', {
+      schema: {
+        speed: {default: 3.4},
+        acceleration: {default: 12},
+        friction: {default: 9}
+      },
+      init: function () {
+        this.keys = Object.create(null);
+        this.velocity = new THREE.Vector3();
+        this.direction = new THREE.Vector3();
+        this.forward = new THREE.Vector3();
+        this.right = new THREE.Vector3();
+        this.camera = document.getElementById('camera');
+        this.onDown = e => { this.keys[e.code] = true; };
+        this.onUp = e => { this.keys[e.code] = false; };
+        window.addEventListener('keydown', this.onDown);
+        window.addEventListener('keyup', this.onUp);
+        this.el.sceneEl.addEventListener('exit-vr', () => {
+          this.velocity.set(0, 0, 0);
+        });
+      },
+      tick: function (time, dt) {
+        if (!dt || dt > 100) return;
+        const step = Math.min(dt / 1000, 0.05);
+        let x = 0, z = 0;
+
+        // Desktop keyboard.
+        if (this.keys.KeyA || this.keys.ArrowLeft) x -= 1;
+        if (this.keys.KeyD || this.keys.ArrowRight) x += 1;
+        if (this.keys.KeyW || this.keys.ArrowUp) z -= 1;
+        if (this.keys.KeyS || this.keys.ArrowDown) z += 1;
+
+        // Quest / other VR controller thumbstick. Use the strongest available stick.
+        const pads = this.el.sceneEl.is('vr-mode') ? [] : (navigator.getGamepads ? navigator.getGamepads() : []);
+        let best = null, bestMagnitude = 0;
+        for (const pad of pads) {
+          if (!pad || !pad.connected || !pad.axes || pad.axes.length < 2) continue;
+          // Ignore tiny stick drift and select the most actively moved stick.
+          let ax = pad.axes.length >= 4 ? pad.axes[2] : pad.axes[0];
+          let ay = pad.axes.length >= 4 ? pad.axes[3] : pad.axes[1];
+          if (Math.abs(ax) < 0.12) ax = 0;
+          if (Math.abs(ay) < 0.12) ay = 0;
+          const magnitude = Math.hypot(ax, ay);
+          if (magnitude > bestMagnitude) {
+            bestMagnitude = magnitude;
+            best = {x: ax, y: ay};
+          }
+        }
+        if (best && bestMagnitude > 0.12) {
+          x = best.x;
+          z = best.y;
+        }
+
+        this.direction.set(0, 0, 0);
+        if (x || z) {
+          this.camera.object3D.getWorldDirection(this.forward);
+          this.forward.y = 0;
+          this.forward.normalize();
+          this.right.crossVectors(this.forward, new THREE.Vector3(0, 1, 0)).normalize();
+          this.direction.addScaledVector(this.right, x);
+          this.direction.addScaledVector(this.forward, -z);
+          if (this.direction.lengthSq() > 1) this.direction.normalize();
+          this.direction.multiplyScalar(this.data.speed);
+          this.velocity.x += (this.direction.x - this.velocity.x) * Math.min(1, this.data.acceleration * step);
+          this.velocity.z += (this.direction.z - this.velocity.z) * Math.min(1, this.data.acceleration * step);
+        } else {
+          const drag = Math.exp(-this.data.friction * step);
+          this.velocity.x *= drag;
+          this.velocity.z *= drag;
+          if (Math.abs(this.velocity.x) < 0.015) this.velocity.x = 0;
+          if (Math.abs(this.velocity.z) < 0.015) this.velocity.z = 0;
+        }
+
+        const p = this.el.object3D.position;
+        p.x += this.velocity.x * step;
+        p.z += this.velocity.z * step;
+
+        // Keep the player inside the current playable room.
+        const inFactory = factory.getAttribute('visible') === true ||
+          factory.getAttribute('visible') === 'true';
+        if (inFactory) {
+          p.x = THREE.MathUtils.clamp(p.x, -20.8, 20.8);
+          p.z = THREE.MathUtils.clamp(p.z, -53.2, -16.8);
+        } else {
+          p.x = THREE.MathUtils.clamp(p.x, -10.5, 10.5);
+          p.z = THREE.MathUtils.clamp(p.z, -9.0, 9.0);
+        }
+      },
+      remove: function () {
+        window.removeEventListener('keydown', this.onDown);
+        window.removeEventListener('keyup', this.onUp);
+      }
+    });
+
+
+    // Monsters patrol only while their parent factoryWorld is active.
+    // Their patrol bounds stay well beyond the safe lobby boundary.
+    AFRAME.registerComponent('monster-roam', {
+      schema: {
+        speed: {default: 1},
+        radiusX: {default: 6},
+        radiusZ: {default: 7},
+        minX: {default: -20},
+        maxX: {default: 20},
+        minZ: {default: -53},
+        maxZ: {default: -17}
+      },
+      init: function () {
+        this.origin = this.el.object3D.position.clone();
+        this.target = new THREE.Vector3();
+        this.chooseTarget();
+        this.pause = 0;
+        this.phase = Math.random() * Math.PI * 2;
+        this.body = this.el.children[0];
+      },
+      chooseTarget: function () {
+        const d = this.data;
+        this.target.set(
+          THREE.MathUtils.clamp(this.origin.x + (Math.random() * 2 - 1) * d.radiusX, d.minX, d.maxX),
+          0,
+          THREE.MathUtils.clamp(this.origin.z + (Math.random() * 2 - 1) * d.radiusZ, d.minZ, d.maxZ)
+        );
+      },
+      tick: function (time, dt) {
+        if (!dt || dt > 100 || !this.el.isConnected) return;
+        const world = document.getElementById('factoryWorld');
+        if (!world || world.getAttribute('visible') === false) return;
+        const p = this.el.object3D.position;
+        const dx = this.target.x - p.x, dz = this.target.z - p.z;
+        const distance = Math.hypot(dx, dz);
+        this.phase += dt * .004;
+        if (this.body) {
+          this.body.position.y = .82 + Math.sin(this.phase) * .035;
+          this.body.rotation.z = Math.sin(this.phase * .7) * .035;
+        }
+        if (this.pause > 0) {
+          this.pause -= dt;
+          return;
+        }
+        if (distance < .45) {
+          this.pause = 900 + Math.random() * 1800;
+          this.chooseTarget();
+          return;
+        }
+        const step = Math.min(dt / 1000, .05) * this.data.speed;
+        p.x += dx / distance * step;
+        p.z += dz / distance * step;
+        this.el.object3D.rotation.y = Math.atan2(dx, dz);
+      }
+    });
+
+    // Gorilla-style VR arm locomotion: hands push against nearby world geometry.
+    // Desktop keyboard movement remains available outside VR; thumbstick translation
+    // is intentionally ignored in VR so tracked arm pushes drive movement.
+    AFRAME.registerComponent('arm-locomotion', {
+      schema: {
+        pushStrength: {default: 8.5},
+        maxSpeed: {default: 5.8},
+        contactDistance: {default: 0.28}
+      },
+      init: function () {
+        this.left = document.getElementById('leftHand');
+        this.right = document.getElementById('rightHand');
+        this.previous = [new THREE.Vector3(), new THREE.Vector3()];
+        this.current = new THREE.Vector3();
+        this.delta = new THREE.Vector3();
+        this.direction = new THREE.Vector3();
+        this.raycaster = new THREE.Raycaster();
+        this.ready = [false, false];
+        this.worldMeshes = [];
+        this.rebuildTimer = 0;
+      },
+      tick: function (time, dt) {
+        if (!this.el.sceneEl.is('vr-mode') || !dt || dt > 100) {
+          this.ready[0] = this.ready[1] = false;
+          return;
+        }
+        const step = Math.min(dt / 1000, 0.05);
+        const hands = [this.left, this.right];
+        let pushX = 0, pushZ = 0, contacts = 0;
+        for (let i = 0; i < hands.length; i++) {
+          const hand = hands[i];
+          if (!hand || !hand.object3D) { this.ready[i] = false; continue; }
+          hand.object3D.getWorldPosition(this.current);
+          if (!this.ready[i]) {
+            this.previous[i].copy(this.current);
+            this.ready[i] = true;
+            continue;
+          }
+          this.delta.subVectors(this.current, this.previous[i]);
+          const handStart = this.previous[i].clone();
+          this.previous[i].copy(this.current);
+          const travel = this.delta.length();
+          if (travel < 0.004 || travel > 0.32) continue;
+
+          // Contact with the floor or a nearby wall/object in the direction of hand travel.
+          let touching = this.current.y < 0.19;
+          if (!touching) {
+            this.direction.copy(this.delta).normalize();
+            this.raycaster.set(handStart, this.direction);
+            this.raycaster.far = travel + this.data.contactDistance;
+            const hits = this.raycaster.intersectObjects(this.el.sceneEl.object3D.children, true);
+            for (let h = 0; h < hits.length; h++) {
+              let node = hits[h].object, belongsToRig = false;
+              while (node) { if (node === this.el.object3D) { belongsToRig = true; break; } node = node.parent; }
+              if (!belongsToRig && hits[h].distance <= this.data.contactDistance) { touching = true; break; }
+            }
+          }
+          if (touching) {
+            // Moving a planted hand backward pushes the body in the opposite direction.
+            pushX -= this.delta.x * this.data.pushStrength;
+            pushZ -= this.delta.z * this.data.pushStrength;
+            contacts++;
+          }
+        }
+        if (contacts) {
+          const divisor = contacts > 1 ? contacts : 1;
+          const p = this.el.object3D.position;
+          p.x += (pushX / divisor) * step;
+          p.z += (pushZ / divisor) * step;
+          const movement = this.el.components['smooth-locomotion'];
+          if (movement) {
+            movement.velocity.x = THREE.MathUtils.clamp(pushX / divisor, -this.data.maxSpeed, this.data.maxSpeed);
+            movement.velocity.z = THREE.MathUtils.clamp(pushZ / divisor, -this.data.maxSpeed, this.data.maxSpeed);
+          }
+        }
+      }
+    });
+
+    // Gentle industrial light fluctuation for atmosphere.
+    let tick=0;
+    const redLights=[...document.querySelectorAll('#factoryWorld a-entity[light]')];
+    const lightTimer = setInterval(()=>{
+      tick++;
+      redLights.forEach((light,i)=>{
+        if(i!==1 && Math.random()<.22){
+          light.setAttribute('light','intensity', .45 + Math.random()*1.7);
+        }
+      });
+    },260);
+
+    // Small desktop movement helper; A-Frame WASD handles keyboard movement.
+    // Arm-driven VR locomotion is active; multiplayer, voice and monster AI remain planned systems.
+  
+
+    // Face-free pixel-terminal intro. Entering VR starts the intro; the game
+    // automatically opens in the safe lobby when the boot sequence finishes.
+    const vrIntro = document.createElement('a-entity');
+    vrIntro.setAttribute('id', 'vrIntro');
+    vrIntro.setAttribute('visible', 'false');
+    vrIntro.innerHTML = `
+      <a-plane position="0 0 -2.15" width="3.7" height="2.35"
+        material="shader:flat;color:#020303;side:double"></a-plane>
+      <a-text value="IRON" position="0 .38 -2.08" align="center" anchor="center"
+        width="5.2" color="#e6e8e3"></a-text>
+      <a-text value="HOLLOW" position="0 -.05 -2.07" align="center" anchor="center"
+        width="4.2" color="#b34b36"></a-text>
+      <a-box position="0 -.35 -2.06" width="1.42" height=".035" depth=".012"
+        material="shader:flat;color:#a94a35"></a-box>
+      <a-text value="BOOTING FACILITY..." position="0 -.56 -2.05"
+        align="center" anchor="center" width="2.5" color="#9aa49b"></a-text>
+      <a-text value="SYSTEM 01 // IRONHOLLOW" position="0 -.78 -2.05"
+        align="center" anchor="center" width="1.65" color="#5e6a62"></a-text>
+      <a-box class="boot-pixel" position="-.9 .83 -2.04" width=".045" height=".045" depth=".02"
+        material="shader:flat;color:#d8ddd7"></a-box>
+      <a-box class="boot-pixel" position=".82 .7 -2.04" width=".035" height=".035" depth=".02"
+        material="shader:flat;color:#a94a35"></a-box>
+      <a-box class="boot-pixel" position="1.05 -.55 -2.04" width=".04" height=".04" depth=".02"
+        material="shader:flat;color:#d8ddd7"></a-box>
+      <a-box class="boot-pixel" position="-.98 -.68 -2.04" width=".03" height=".03" depth=".02"
+        material="shader:flat;color:#a94a35"></a-box>
+    `;
+    const cameraEntity = document.getElementById('camera');
+    if (cameraEntity) cameraEntity.appendChild(vrIntro);
+
+    function playIronhollowBootTone(){
+      // Original synthesized 8-bit startup motif (not an existing song).
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        const notes = [[392,0,.12],[523,.14,.12],[659,.28,.18],[523,.50,.12],
+          [784,.66,.24],[659,.94,.15],[523,1.13,.15],[392,1.32,.30],
+          [330,1.70,.12],[392,1.84,.12],[523,1.98,.34]];
+        notes.forEach(([freq,offset,duration]) => {
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.type = 'square'; osc.frequency.value = freq;
+          gain.gain.setValueAtTime(.0001, ctx.currentTime + offset);
+          gain.gain.exponentialRampToValueAtTime(.055, ctx.currentTime + offset + .012);
+          gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + offset + duration);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + offset);
+          osc.stop(ctx.currentTime + offset + duration + .02);
+        });
+        window.setTimeout(() => ctx.close(), 3200);
+      } catch (_) {}
+    }
+
+    let vrIntroStarted = false;
+    function beginVRIntro(){
+      if (vrIntroStarted) return;
+      vrIntroStarted = true;
+      const screen = document.getElementById('intro-screen');
+      if (screen) screen.remove();
+      vrIntro.setAttribute('visible', 'true');
+      playIronhollowBootTone();
+      vrIntro.querySelectorAll('.boot-pixel').forEach((pixel, index) => {
+        pixel.setAttribute('animation',
+          `property:object3D.position.y;from:${index%2 ? .7 : -.6};to:${index%2 ? .78 : -.68};dir:alternate;dur:180;loop:true`);
+      });
+      window.setTimeout(() => {
+        vrIntro.setAttribute('visible', 'false');
+        lobby.setAttribute('visible', 'true');
+        factory.setAttribute('visible', 'false');
+        rig.setAttribute('position', '0 0 3');
+      }, 5200);
+    }
+
+    if (scene) {
+      scene.addEventListener('enter-vr', beginVRIntro);
+    }
+
+    // Desktop fallback: the title fades away and the safe lobby is ready.
+    window.setTimeout(() => {
+      if (vrIntroStarted) return;
+      const screen = document.getElementById('intro-screen');
+      if (screen) {
+        screen.classList.add('dismissed');
+        window.setTimeout(() => screen.remove(), 1250);
+      }
+    }, 5200);
+</script>
+</body>
+</html>
